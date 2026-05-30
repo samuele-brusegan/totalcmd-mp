@@ -7,6 +7,7 @@ interface SettingsStore {
   showHidden: boolean;
   confirmDelete: boolean;
   confirmOverwrite: boolean;
+  useTrash: boolean;
   defaultSortColumn: 'name' | 'size' | 'modified' | 'extension';
   theme: 'dark' | 'light';
   fontSize: 'small' | 'medium' | 'large';
@@ -18,6 +19,7 @@ interface SettingsStore {
   setShowHidden: (v: boolean) => void;
   setConfirmDelete: (v: boolean) => void;
   setConfirmOverwrite: (v: boolean) => void;
+  setUseTrash: (v: boolean) => void;
   setDefaultSortColumn: (v: 'name' | 'size' | 'modified' | 'extension') => void;
   setTheme: (v: 'dark' | 'light') => void;
   setFontSize: (v: 'small' | 'medium' | 'large') => void;
@@ -41,6 +43,7 @@ export const useSettingsStore = create<SettingsStore>()(
       showHidden: false,
       confirmDelete: true,
       confirmOverwrite: true,
+      useTrash: true,
       defaultSortColumn: 'name',
       theme: 'dark',
       fontSize: 'small',
@@ -52,6 +55,7 @@ export const useSettingsStore = create<SettingsStore>()(
       setShowHidden: (v) => set({ showHidden: v }),
       setConfirmDelete: (v) => set({ confirmDelete: v }),
       setConfirmOverwrite: (v) => set({ confirmOverwrite: v }),
+      setUseTrash: (v) => set({ useTrash: v }),
       setDefaultSortColumn: (v) => set({ defaultSortColumn: v }),
       setTheme: (v) => set({ theme: v }),
       setFontSize: (v) => set({ fontSize: v }),

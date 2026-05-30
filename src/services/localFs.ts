@@ -17,6 +17,23 @@ export async function deleteItems(paths: string[]): Promise<void> {
   return invoke<void>('delete_items', { paths });
 }
 
+export interface TrashedItem {
+  id: string;
+  name: string;
+  originalPath: string;
+}
+
+/** Move items to the OS trash. Returns restore handles (may be empty on
+ *  platforms that don't support listing the trash). */
+export async function trashItems(paths: string[]): Promise<TrashedItem[]> {
+  return invoke<TrashedItem[]>('trash_items', { paths });
+}
+
+/** Restore previously trashed items back to their original locations. */
+export async function restoreTrashed(ids: string[]): Promise<void> {
+  return invoke<void>('restore_trashed', { ids });
+}
+
 export async function renameItem(oldPath: string, newPath: string): Promise<void> {
   return invoke<void>('rename_item', { oldPath, newPath });
 }

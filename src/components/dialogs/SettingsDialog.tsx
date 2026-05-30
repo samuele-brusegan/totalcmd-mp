@@ -78,6 +78,20 @@ export function SettingsDialog() {
                     className="w-4 h-4 rounded"
                   />
                 </label>
+                <label className="flex items-center justify-between text-xs text-[var(--color-text-primary)]">
+                  <span>
+                    Delete to trash (F8)
+                    <span className="block text-[10px] text-[var(--color-text-muted)]">
+                      Move to system trash instead of deleting permanently; Ctrl+Z to undo.
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={settings.useTrash}
+                    onChange={(e) => settings.setUseTrash(e.target.checked)}
+                    className="w-4 h-4 rounded"
+                  />
+                </label>
                 <label className="block text-xs text-[var(--color-text-primary)]">
                   <span className="block mb-1">Default sort column</span>
                   <select
@@ -230,6 +244,7 @@ const SHORTCUTS = [
   { key: 'F8 / Del', label: 'Delete' },
   { key: 'Tab', label: 'Switch panel' },
   { key: 'Ctrl+A', label: 'Select all' },
+  { key: 'Ctrl+Z', label: 'Undo last move/rename/delete' },
   { key: 'Ctrl+S', label: 'Quick filter' },
   { key: 'Ctrl+Shift+F', label: 'Search files' },
   { key: 'Ctrl+F', label: 'Connection manager' },

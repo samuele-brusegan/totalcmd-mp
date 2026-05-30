@@ -39,3 +39,4 @@ x509-parser = "0.16"
 sha2 = "0.10"
 shell-words = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
+trash = "5.2.3"

@@ -136,6 +136,77 @@ pub fn delete_items(paths: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Information about a single item currently sitting in the trash, used to
+/// support Undo (restore) of the most recent delete operation.
+#[derive(serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashedItem {
+    pub id: String,
+    pub name: String,
+    pub original_path: String,
+}
+
+/// Move items to trash and return restore handles for each one (in the same
+/// order as `paths`). On platforms where listing the trash is unsupported the
+/// returned vector may be empty even though the delete succeeded.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn trash_items_with_handles(paths: Vec<String>) -> Result<Vec<TrashedItem>, String> {
+    let mut handles = Vec::new();
+    for path_str in &paths {
+        let original = std::fs::canonicalize(path_str)
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|_| path_str.clone());
+        trash::delete(path_str)
+            .map_err(|e| format!("Failed to move {} to trash: {}", path_str, e))?;
+        // Find the freshly-trashed item matching this original path.
+        if let Ok(items) = trash::os_limited::list() {
+            if let Some(found) = items
+                .into_iter()
+                .filter(|it| it.original_path().to_string_lossy() == original)
+                .max_by_key(|it| it.time_deleted)
+            {
+                let name = found.name.to_string_lossy().to_string();
+                handles.push(TrashedItem {
+                    id: name.clone(),
+                    name,
+                    original_path: original,
+                });
+            }
+        }
+    }
+    Ok(handles)
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+pub fn trash_items_with_handles(paths: Vec<String>) -> Result<Vec<TrashedItem>, String> {
+    for path_str in &paths {
+        trash::delete(path_str)
+            .map_err(|e| format!("Failed to move {} to trash: {}", path_str, e))?;
+    }
+    Ok(Vec::new())
+}
+
+/// Restore previously trashed items (identified by their in-trash name) back to
+/// their original locations. Only supported on Linux/Freedesktop platforms.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn restore_trashed(ids: Vec<String>) -> Result<(), String> {
+    let all = trash::os_limited::list().map_err(|e| format!("Failed to list trash: {}", e))?;
+    let to_restore: Vec<_> = all
+        .into_iter()
+        .filter(|it| ids.contains(&it.name.to_string_lossy().to_string()))
+        .collect();
+    if to_restore.is_empty() {
+        return Err("No matching items found in trash".to_string());
+    }
+    trash::os_limited::restore_all(to_restore)
+        .map_err(|e| format!("Failed to restore from trash: {}", e))
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+pub fn restore_trashed(_ids: Vec<String>) -> Result<(), String> {
+    Err("Restoring from trash is not supported on this platform".to_string())
+}
+
 pub fn rename_item(old_path: &str, new_path: &str) -> Result<(), String> {
     fs::rename(old_path, new_path)
         .map_err(|e| format!("Failed to rename {} to {}: {}", old_path, new_path, e))

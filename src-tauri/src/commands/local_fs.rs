@@ -22,6 +22,16 @@ pub fn delete_items(paths: Vec<String>) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn trash_items(paths: Vec<String>) -> Result<Vec<fs_service::TrashedItem>, String> {
+    fs_service::trash_items_with_handles(paths)
+}
+
+#[tauri::command]
+pub fn restore_trashed(ids: Vec<String>) -> Result<(), String> {
+    fs_service::restore_trashed(ids)
+}
+
+#[tauri::command]
 pub fn rename_item(old_path: String, new_path: String) -> Result<(), String> {
     fs_service::rename_item(&old_path, &new_path)
 }

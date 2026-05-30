@@ -2,8 +2,10 @@ import { useEffect } from 'react';
 import { usePanelStore } from '../stores/panelStore';
 import { useUIStore } from '../stores/uiStore';
 import { useGitStore } from '../stores/gitStore';
-import { deleteItems } from '../services/localFs';
+import { deleteItems, trashItems } from '../services/localFs';
 import { copyAcrossPanels, moveAcrossPanels } from '../services/transfer';
+import { useUndoStore } from '../stores/undoStore';
+import { useSettingsStore } from '../stores/settingsStore';
 
 export function useKeyboardShortcuts() {
   const toggleActiveSide = usePanelStore((s) => s.toggleActiveSide);
@@ -45,6 +47,21 @@ export function useKeyboardShortcuts() {
       if (e.key === 'a' && e.ctrlKey) {
         e.preventDefault();
         selectAll(activeSide);
+        return;
+      }
+
+      // Ctrl+Z - undo last move/rename/trash (within timeout)
+      if (e.key === 'z' && e.ctrlKey && !e.shiftKey) {
+        e.preventDefault();
+        try {
+          const status = await useUndoStore.getState().undo();
+          if (status) {
+            await Promise.all([refreshPanel('left'), refreshPanel('right')]);
+          }
+        } catch (err) {
+          console.error('Undo failed:', err);
+          alert(`Undo failed: ${err}`);
+        }
         return;
       }
 
@@ -244,6 +261,15 @@ export function useKeyboardShortcuts() {
                   destTab,
                   destDir: destTab.currentPath,
                 });
+                // Record undo for local → local moves (reversible by moving back).
+                if (!sourceTab.isRemote && !destTab.isRemote) {
+                  const movedPaths = sources.map(
+                    (p) => `${destTab.currentPath.replace(/\/$/, '')}/${p.split('/').pop()}`
+                  );
+                  useUndoStore
+                    .getState()
+                    .pushMove(movedPaths, sourceTab.currentPath, `Move ${sources.length} item(s)`);
+                }
                 await Promise.all([refreshPanel(activeSide), refreshPanel(otherSide)]);
               } catch (err) {
                 console.error('Move failed:', err);
@@ -262,13 +288,24 @@ export function useKeyboardShortcuts() {
           e.preventDefault();
           {
             const sources = getSelectedPaths(activeSide);
+            const tab = getActiveTab(activeSide);
             if (sources.length > 0) {
+              const isRemote = Boolean(tab?.isRemote);
+              const useTrash = useSettingsStore.getState().useTrash && !isRemote;
               const names = sources.map((p) => p.split('/').pop()).join(', ');
+              const verb = useTrash ? 'Move to trash' : 'Delete';
               openDialog('delete-confirm', {
                 paths: sources,
-                message: `Delete ${sources.length} item(s)?\n${names}`,
+                message: `${verb} ${sources.length} item(s)?\n${names}`,
                 onConfirm: async () => {
-                  await deleteItems(sources);
+                  if (useTrash) {
+                    const handles = await trashItems(sources);
+                    useUndoStore
+                      .getState()
+                      .pushTrash(handles, `Trash ${sources.length} item(s)`);
+                  } else {
+                    await deleteItems(sources);
+                  }
                   await refreshPanel(activeSide);
                 },
               });

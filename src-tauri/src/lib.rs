@@ -44,6 +44,8 @@ pub fn run() {
             commands::local_fs::get_home_dir,
             commands::local_fs::create_dir,
             commands::local_fs::delete_items,
+            commands::local_fs::trash_items,
+            commands::local_fs::restore_trashed,
             commands::local_fs::rename_item,
             commands::local_fs::copy_items,
             commands::local_fs::move_items,

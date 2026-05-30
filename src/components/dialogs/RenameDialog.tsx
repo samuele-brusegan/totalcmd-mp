@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useUIStore } from '../../stores/uiStore';
 import { usePanelStore } from '../../stores/panelStore';
 import { renameItem } from '../../services/localFs';
+import { useUndoStore } from '../../stores/undoStore';
 
 export function RenameDialog() {
   const closeDialog = useUIStore((s) => s.closeDialog);
@@ -39,6 +40,10 @@ export function RenameDialog() {
 
     try {
       await renameItem(originalPath, newPath);
+      const tab = usePanelStore.getState().getActiveTab(activeSide);
+      if (!tab?.isRemote) {
+        useUndoStore.getState().pushRename(originalPath, newPath, `Rename to ${name.trim()}`);
+      }
       await refreshPanel(activeSide);
       closeDialog();
     } catch (e) {

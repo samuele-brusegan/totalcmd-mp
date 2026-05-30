@@ -94,6 +94,9 @@ pub fn run() {
             commands::archive::archive_list,
             commands::archive::archive_extract,
             commands::archive::archive_create,
+            commands::tags::get_tags,
+            commands::tags::set_tags,
+            commands::tags::list_tags_in_dir,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

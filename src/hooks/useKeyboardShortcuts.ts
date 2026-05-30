@@ -68,6 +68,17 @@ export function useKeyboardShortcuts() {
         return;
       }
 
+      // Ctrl+Shift+L - assign tags/labels to the selected local files
+      if ((e.key === 'L' || e.key === 'l') && e.ctrlKey && e.shiftKey) {
+        e.preventDefault();
+        const tab = getActiveTab(activeSide);
+        const paths = getSelectedPaths(activeSide);
+        if (tab && !tab.isRemote && !tab.archivePath && paths.length > 0) {
+          openDialog('tags', { paths });
+        }
+        return;
+      }
+
       // Ctrl+U - disk usage analyzer for the active local directory
       if (e.key === 'u' && e.ctrlKey) {
         e.preventDefault();

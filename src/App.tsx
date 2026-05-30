@@ -24,6 +24,7 @@ import { ConflictDialog } from './components/dialogs/ConflictDialog';
 import { CommandPalette } from './components/dialogs/CommandPalette';
 import { PackDialog } from './components/dialogs/PackDialog';
 import { DiskUsageDialog } from './components/dialogs/DiskUsageDialog';
+import { TagDialog } from './components/dialogs/TagDialog';
 import { TransferProgress } from './components/transfer/TransferProgress';
 import { GitPanel } from './components/git/GitPanel';
 import { usePanelStore } from './stores/panelStore';
@@ -72,6 +73,8 @@ function DialogManager() {
       return <PackDialog />;
     case 'disk-usage':
       return <DiskUsageDialog />;
+    case 'tags':
+      return <TagDialog />;
     default:
       return null;
   }

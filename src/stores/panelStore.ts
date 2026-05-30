@@ -3,6 +3,7 @@ import type { PanelState, PanelTab, PanelSide, SortColumn, SortDirection, FileEn
 import { listLocalDir, getHomeDir } from '../services/localFs';
 import { remoteListDir } from '../services/connections';
 import { archiveList } from '../services/archive';
+import { listTagsInDir } from '../services/tags';
 import { useBookmarkStore } from './bookmarkStore';
 
 function createDefaultTab(path: string): PanelTab {
@@ -136,9 +137,13 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
       }
 
       // Track recently-visited local directories for the command palette.
-      if (!tab?.isRemote && !tab?.archivePath) {
+      const isLocal = !tab?.isRemote && !tab?.archivePath;
+      if (isLocal) {
         useBookmarkStore.getState().pushHistory(path);
       }
+      const tags = isLocal
+        ? await listTagsInDir(path).catch(() => ({} as Record<string, string[]>))
+        : {};
 
       set((state) => {
         const panel = state[side];
@@ -158,6 +163,7 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
           label: path.split('/').filter(Boolean).pop() || path,
           loading: false,
           error: null,
+          tags,
         }));
       });
     } catch (e) {
@@ -181,11 +187,16 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
           : tab.isRemote && tab.connectionId
           ? await remoteListDir(tab.connectionId, path)
           : await listLocalDir(path);
+        const isLocal = !tab.isRemote && !tab.archivePath;
+        const tags = isLocal
+          ? await listTagsInDir(path).catch(() => ({} as Record<string, string[]>))
+          : tab.tags;
         set((state) => {
           const activeTab = get().getActiveTab(side);
           return updateTab(state, side, () => ({
             files: sortFiles(files, activeTab.sortColumn, activeTab.sortDirection),
             loading: false,
+            tags,
           }));
         });
       } catch (e) {

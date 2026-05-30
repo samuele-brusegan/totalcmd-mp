@@ -5,6 +5,7 @@ import { formatFileSize, formatDate, getFileTypeClass } from '../../utils/format
 import { copyOrMove } from '../../services/transfer';
 import { promptConflicts } from '../../services/conflictPrompt';
 import { isSupportedArchiveName } from '../../services/archive';
+import { tagColor } from '../../services/tags';
 import type { PanelSide, FileEntry } from '../../types';
 
 interface FileListProps {
@@ -44,6 +45,14 @@ export function FileList({ side }: FileListProps) {
   const filteredFiles = useMemo(() => {
     if (!tab) return [];
     if (!tab.filter) return tab.files;
+    // "#tag" filters by tag instead of file name.
+    if (tab.filter.startsWith('#')) {
+      const needle = tab.filter.slice(1).toLowerCase();
+      const tags = tab.tags || {};
+      return tab.files.filter((f) =>
+        (tags[f.name] || []).some((t) => t.toLowerCase().includes(needle))
+      );
+    }
     return tab.files.filter((f) =>
       f.name.toLowerCase().includes(tab.filter.toLowerCase())
     );
@@ -351,6 +360,20 @@ export function FileList({ side }: FileListProps) {
             <div className={`flex-1 min-w-0 px-1 truncate ${getFileTypeClass(file)}`}>
               {file.name}
             </div>
+            {(tab.tags?.[file.name]?.length ?? 0) > 0 && (
+              <div className="flex items-center gap-1 px-1 flex-shrink-0">
+                {tab.tags![file.name].slice(0, 4).map((t) => (
+                  <span
+                    key={t}
+                    className="px-1 rounded text-[9px] leading-tight text-black/80"
+                    style={{ backgroundColor: tagColor(t) }}
+                    title={t}
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="w-16 px-1 text-[var(--color-text-muted)] truncate">
               {file.isDirectory ? '<DIR>' : file.extension || ''}
             </div>

@@ -66,4 +66,6 @@ export interface PanelTab {
    *  `currentPath` then holds the internal path within the archive
    *  (empty string = archive root). */
   archivePath?: string;
+  /** Tags for entries in this directory, keyed by file name. */
+  tags?: Record<string, string[]>;
 }

@@ -4,7 +4,13 @@ import type { Connection, FileEntry } from '../types';
 /** Tab/breadcrumb label for a remote connection: e.g. `FTPS example.com`. */
 export function connectionTabLabel(conn: Connection): string {
   const proto =
-    conn.protocol === 'sftp' ? 'SFTP' : conn.useFtps ? 'FTPS' : 'FTP';
+    conn.protocol === 'sftp'
+      ? 'SFTP'
+      : conn.protocol === 'webdav'
+      ? 'WebDAV'
+      : conn.useFtps
+      ? 'FTPS'
+      : 'FTP';
   return `${proto} ${conn.host}`;
 }
 

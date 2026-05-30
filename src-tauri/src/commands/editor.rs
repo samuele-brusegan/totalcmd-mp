@@ -1,4 +1,4 @@
-use crate::services::{connection_manager, ftp::FtpClient, sftp::SftpClient};
+use crate::services::{connection_manager, ftp::FtpClient, sftp::SftpClient, webdav::WebDavClient};
 use crate::models::Protocol;
 use serde::Serialize;
 use std::fs;
@@ -59,6 +59,10 @@ pub fn editor_prepare_remote(
             let client = SftpClient::connect(&conn)?;
             client.download_file(&remote_path, &local.to_string_lossy())?;
         }
+        Protocol::Webdav => {
+            let client = WebDavClient::connect(&conn)?;
+            client.download_file(&remote_path, &local.to_string_lossy())?;
+        }
     }
 
     Ok(EditSession {
@@ -95,6 +99,10 @@ pub fn editor_finish_remote(
             }
             Protocol::Sftp => {
                 let client = SftpClient::connect(&conn)?;
+                client.upload_file(&local_path, &remote_path)?;
+            }
+            Protocol::Webdav => {
+                let client = WebDavClient::connect(&conn)?;
                 client.upload_file(&local_path, &remote_path)?;
             }
         }

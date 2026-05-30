@@ -26,7 +26,7 @@ export interface PanelState {
   activeTabIndex: number;
 }
 
-export type Protocol = 'ftp' | 'sftp';
+export type Protocol = 'ftp' | 'sftp' | 'webdav';
 
 export interface Connection {
   id: string;

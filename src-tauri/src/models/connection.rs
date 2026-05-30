@@ -30,6 +30,7 @@ pub struct Connection {
 pub enum Protocol {
     Ftp,
     Sftp,
+    Webdav,
 }
 
 impl Default for Connection {

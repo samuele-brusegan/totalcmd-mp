@@ -92,7 +92,7 @@ export function QuickConnectDialog() {
       useKeyAuth: false,
       keyPath: '',
       usePassive: true,
-      useFtps: protocol === 'ftp' ? useFtps : false,
+      useFtps: protocol === 'ftp' ? useFtps : protocol === 'webdav',
       allowInvalidCerts: protocol === 'ftp' && useFtps ? allowInvalidCerts : false,
     };
 
@@ -159,12 +159,13 @@ export function QuickConnectDialog() {
                 onChange={(e) => {
                   const p = e.target.value as Protocol;
                   setProtocol(p);
-                  setPort(p === 'sftp' ? 22 : 21);
+                  setPort(p === 'sftp' ? 22 : p === 'webdav' ? 443 : 21);
                 }}
                 className="mt-0.5 w-full bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] px-2 py-1.5 text-xs rounded border border-[var(--color-border)]"
               >
                 <option value="ftp">FTP</option>
                 <option value="sftp">SFTP</option>
+                <option value="webdav">WebDAV</option>
               </select>
             </label>
             <label className="block col-span-2">

@@ -309,7 +309,8 @@ export function ConnectionManagerDialog() {
     if (!editing) return;
     const updated = { ...editing, [field]: value };
     if (field === 'protocol') {
-      updated.port = value === 'sftp' ? 22 : 21;
+      updated.port = value === 'sftp' ? 22 : value === 'webdav' ? 443 : 21;
+      if (value === 'webdav') updated.useFtps = true; // default to https
     }
     setEditing(updated);
   };
@@ -410,6 +411,7 @@ export function ConnectionManagerDialog() {
                   >
                     <option value="ftp">FTP</option>
                     <option value="sftp">SFTP</option>
+                    <option value="webdav">WebDAV</option>
                   </select>
                 </label>
               </div>
@@ -845,7 +847,13 @@ function ConnectionSummary({
     );
   }
   const proto =
-    conn.protocol === 'sftp' ? 'SFTP' : conn.useFtps ? 'FTPS' : 'FTP';
+    conn.protocol === 'sftp'
+      ? 'SFTP'
+      : conn.protocol === 'webdav'
+      ? 'WebDAV'
+      : conn.useFtps
+      ? 'FTPS'
+      : 'FTP';
   return (
     <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
       <div className="space-y-1">

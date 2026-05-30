@@ -5,6 +5,7 @@ use crate::models::{Connection, FileEntry, Protocol};
 use crate::services::connection_manager;
 use crate::services::ftp::FtpClient;
 use crate::services::sftp::SftpClient;
+use crate::services::webdav::WebDavClient;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter};
@@ -35,6 +36,7 @@ pub fn remote_list_dir(connection_id: String, path: String) -> Result<Vec<FileEn
             client.disconnect().ok();
             result
         }
+        Protocol::Webdav => WebDavClient::connect(&conn)?.list_dir(&path),
     }
 }
 
@@ -58,6 +60,7 @@ pub fn remote_download(
             client.disconnect().ok();
             result
         }
+        Protocol::Webdav => WebDavClient::connect(&conn)?.download_file(&remote_path, &local_path),
     }
 }
 
@@ -81,6 +84,7 @@ pub fn remote_upload(
             client.disconnect().ok();
             result
         }
+        Protocol::Webdav => WebDavClient::connect(&conn)?.upload_file(&local_path, &remote_path),
     }
 }
 
@@ -100,6 +104,7 @@ pub fn remote_mkdir(connection_id: String, path: String) -> Result<(), String> {
             client.disconnect().ok();
             result
         }
+        Protocol::Webdav => WebDavClient::connect(&conn)?.mkdir(&path),
     }
 }
 
@@ -131,6 +136,13 @@ pub fn remote_delete(connection_id: String, paths: Vec<String>, is_dir: Vec<bool
             client.disconnect().ok();
             Ok(())
         }
+        Protocol::Webdav => {
+            let client = WebDavClient::connect(&conn)?;
+            for path in &paths {
+                client.remove(path)?;
+            }
+            Ok(())
+        }
     }
 }
 
@@ -150,6 +162,7 @@ pub fn remote_rename(connection_id: String, from: String, to: String) -> Result<
             client.disconnect().ok();
             result
         }
+        Protocol::Webdav => WebDavClient::connect(&conn)?.rename(&from, &to),
     }
 }
 
@@ -164,6 +177,7 @@ pub fn remote_chmod(connection_id: String, path: String, mode: u32) -> Result<()
             result
         }
         Protocol::Ftp => Err("chmod is not supported over FTP".to_string()),
+        Protocol::Webdav => Err("chmod is not supported over WebDAV".to_string()),
     }
 }
 
@@ -191,6 +205,10 @@ pub fn test_connection(mut connection: Connection) -> Result<String, String> {
             let files = client.list_dir(&connection.remote_path)?;
             client.disconnect().ok();
             Ok(format!("Connected successfully. {} items in remote dir.", files.len()))
+        }
+        Protocol::Webdav => {
+            let client = WebDavClient::connect(&connection)?;
+            client.test()
         }
     }
 }
@@ -310,6 +328,39 @@ fn sftp_collect(
             let child_remote = remote_join(remote, &entry.name);
             let child_local = local_target.join(&entry.name);
             sftp_collect(
+                client, &child_remote, entry.is_directory, entry.size,
+                &child_local, files, local_dirs, ctl,
+            )?;
+        }
+    } else {
+        files.push(FileWork {
+            source: remote.to_string(),
+            target: local_target.to_string_lossy().to_string(),
+            size: size_hint,
+        });
+    }
+    Ok(())
+}
+
+fn webdav_collect(
+    client: &WebDavClient,
+    remote: &str,
+    is_dir: bool,
+    size_hint: u64,
+    local_target: &Path,
+    files: &mut Vec<FileWork>,
+    local_dirs: &mut Vec<PathBuf>,
+    ctl: &TransferControl,
+) -> Result<(), String> {
+    if ctl.cancelled.load(Ordering::SeqCst) {
+        return Err(cancelled_err());
+    }
+    if is_dir {
+        local_dirs.push(local_target.to_path_buf());
+        for entry in client.list_dir(remote)? {
+            let child_remote = remote_join(remote, &entry.name);
+            let child_local = local_target.join(&entry.name);
+            webdav_collect(
                 client, &child_remote, entry.is_directory, entry.size,
                 &child_local, files, local_dirs, ctl,
             )?;
@@ -576,6 +627,86 @@ fn worker_upload_sftp(
     let _ = client.disconnect();
 }
 
+fn worker_download_webdav(
+    conn: Connection,
+    queue: std::sync::Arc<Mutex<Vec<FileWork>>>,
+    progress: SharedProgress,
+    ctl: TransferControl,
+    error_slot: std::sync::Arc<Mutex<Option<String>>>,
+    resume: bool,
+) {
+    let client = match WebDavClient::connect(&conn) {
+        Ok(c) => c,
+        Err(e) => {
+            *error_slot.lock().unwrap() = Some(e);
+            ctl.cancelled.store(true, Ordering::SeqCst);
+            return;
+        }
+    };
+    loop {
+        if wait_while_paused(&ctl) {
+            break;
+        }
+        let work = match queue.lock().unwrap().pop() {
+            Some(w) => w,
+            None => break,
+        };
+        if resume && local_already_complete(&work.target, work.size) {
+            progress.finish_file(work.size);
+            continue;
+        }
+        progress.start_file(&work.source, work.size);
+        match client.download_file(&work.source, &work.target) {
+            Ok(n) => progress.finish_file(n),
+            Err(e) => {
+                *error_slot.lock().unwrap() = Some(format!("{}: {}", work.source, e));
+                ctl.cancelled.store(true, Ordering::SeqCst);
+                break;
+            }
+        }
+    }
+}
+
+fn worker_upload_webdav(
+    conn: Connection,
+    queue: std::sync::Arc<Mutex<Vec<FileWork>>>,
+    progress: SharedProgress,
+    ctl: TransferControl,
+    error_slot: std::sync::Arc<Mutex<Option<String>>>,
+    resume: bool,
+) {
+    let client = match WebDavClient::connect(&conn) {
+        Ok(c) => c,
+        Err(e) => {
+            *error_slot.lock().unwrap() = Some(e);
+            ctl.cancelled.store(true, Ordering::SeqCst);
+            return;
+        }
+    };
+    loop {
+        if wait_while_paused(&ctl) {
+            break;
+        }
+        let work = match queue.lock().unwrap().pop() {
+            Some(w) => w,
+            None => break,
+        };
+        if resume && work.size > 0 && client.size(&work.target) == Some(work.size) {
+            progress.finish_file(work.size);
+            continue;
+        }
+        progress.start_file(&work.source, work.size);
+        match client.upload_file(&work.source, &work.target) {
+            Ok(n) => progress.finish_file(n),
+            Err(e) => {
+                *error_slot.lock().unwrap() = Some(format!("{}: {}", work.source, e));
+                ctl.cancelled.store(true, Ordering::SeqCst);
+                break;
+            }
+        }
+    }
+}
+
 // ---- top-level commands ----
 
 #[tauri::command]
@@ -638,6 +769,13 @@ pub fn remote_copy_to_local(
                 }
                 let _ = client.disconnect();
             }
+            Protocol::Webdav => {
+                let client = WebDavClient::connect(&conn)?;
+                for (remote, &d) in remote_paths.iter().zip(is_dir.iter()) {
+                    let target = dest.join(basename(remote));
+                    webdav_collect(&client, remote, d, 0, &target, &mut files, &mut dirs, &ctl)?;
+                }
+            }
         }
 
         // 2. Create destination dirs serially.
@@ -676,6 +814,9 @@ pub fn remote_copy_to_local(
                 }),
                 Protocol::Sftp => thread::spawn(move || {
                     worker_download_sftp(conn, queue, progress, ctl, error_slot, resume)
+                }),
+                Protocol::Webdav => thread::spawn(move || {
+                    worker_download_webdav(conn, queue, progress, ctl, error_slot, resume)
                 }),
             };
             handles.push(h);
@@ -779,6 +920,13 @@ pub fn remote_copy_from_local(
                 }
                 let _ = client.disconnect();
             }
+            Protocol::Webdav => {
+                let client = WebDavClient::connect(&conn)?;
+                let _ = client.mkdir(&remote_dest);
+                for d in &remote_dirs {
+                    let _ = client.mkdir(d);
+                }
+            }
         }
 
         let total_items = files.len();
@@ -809,6 +957,9 @@ pub fn remote_copy_from_local(
                 }),
                 Protocol::Sftp => thread::spawn(move || {
                     worker_upload_sftp(conn, queue, progress, ctl, error_slot, resume)
+                }),
+                Protocol::Webdav => thread::spawn(move || {
+                    worker_upload_webdav(conn, queue, progress, ctl, error_slot, resume)
                 }),
             };
             handles.push(h);

@@ -5,3 +5,4 @@ pub mod ftp;
 pub mod local_fs;
 pub mod sftp;
 pub mod tags;
+pub mod webdav;

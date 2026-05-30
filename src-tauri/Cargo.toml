@@ -45,3 +45,4 @@ tar = "0.4.46"
 flate2 = "1.1.9"
 xattr = "1.6.1"
 similar = "2.7.0"
+reqwest = { version = "0.13.3", default-features = false, features = ["blocking", "native-tls"] }

@@ -237,6 +237,15 @@ fn clamp_parallel(n: Option<usize>) -> usize {
     n.unwrap_or(4).clamp(1, 16)
 }
 
+/// Whether a local file already exists with exactly the expected size — used to
+/// skip files that were fully transferred in a previous (interrupted) run.
+fn local_already_complete(target: &str, expected: u64) -> bool {
+    expected > 0
+        && std::fs::metadata(target)
+            .map(|m| m.len() == expected)
+            .unwrap_or(false)
+}
+
 #[derive(Clone)]
 struct FileWork {
     /// Absolute remote path (for download) or absolute local path (for upload)
@@ -409,6 +418,7 @@ fn worker_download_ftp(
     progress: SharedProgress,
     ctl: TransferControl,
     error_slot: std::sync::Arc<Mutex<Option<String>>>,
+    resume: bool,
 ) {
     let mut client = match FtpClient::connect(&conn) {
         Ok(c) => c,
@@ -426,6 +436,10 @@ fn worker_download_ftp(
             Some(w) => w,
             None => break,
         };
+        if resume && local_already_complete(&work.target, work.size) {
+            progress.finish_file(work.size);
+            continue;
+        }
         progress.start_file(&work.source, work.size);
         match client.download_file(&work.source, &work.target) {
             Ok(n) => progress.finish_file(n),
@@ -445,6 +459,7 @@ fn worker_upload_ftp(
     progress: SharedProgress,
     ctl: TransferControl,
     error_slot: std::sync::Arc<Mutex<Option<String>>>,
+    resume: bool,
 ) {
     let mut client = match FtpClient::connect(&conn) {
         Ok(c) => c,
@@ -462,6 +477,10 @@ fn worker_upload_ftp(
             Some(w) => w,
             None => break,
         };
+        if resume && work.size > 0 && client.size(&work.target) == Some(work.size) {
+            progress.finish_file(work.size);
+            continue;
+        }
         progress.start_file(&work.source, work.size);
         match client.upload_file(&work.source, &work.target) {
             Ok(n) => progress.finish_file(n),
@@ -481,6 +500,7 @@ fn worker_download_sftp(
     progress: SharedProgress,
     ctl: TransferControl,
     error_slot: std::sync::Arc<Mutex<Option<String>>>,
+    resume: bool,
 ) {
     let client = match SftpClient::connect(&conn) {
         Ok(c) => c,
@@ -498,6 +518,10 @@ fn worker_download_sftp(
             Some(w) => w,
             None => break,
         };
+        if resume && local_already_complete(&work.target, work.size) {
+            progress.finish_file(work.size);
+            continue;
+        }
         progress.start_file(&work.source, work.size);
         match client.download_file(&work.source, &work.target) {
             Ok(n) => progress.finish_file(n),
@@ -517,6 +541,7 @@ fn worker_upload_sftp(
     progress: SharedProgress,
     ctl: TransferControl,
     error_slot: std::sync::Arc<Mutex<Option<String>>>,
+    resume: bool,
 ) {
     let client = match SftpClient::connect(&conn) {
         Ok(c) => c,
@@ -534,6 +559,10 @@ fn worker_upload_sftp(
             Some(w) => w,
             None => break,
         };
+        if resume && work.size > 0 && client.size(&work.target) == Some(work.size) {
+            progress.finish_file(work.size);
+            continue;
+        }
         progress.start_file(&work.source, work.size);
         match client.upload_file(&work.source, &work.target) {
             Ok(n) => progress.finish_file(n),
@@ -558,11 +587,13 @@ pub fn remote_copy_to_local(
     is_dir: Vec<bool>,
     local_dest: String,
     parallel: Option<usize>,
+    resume: Option<bool>,
 ) -> Result<u64, String> {
     if remote_paths.len() != is_dir.len() {
         return Err("remote_paths and is_dir must have the same length".into());
     }
     let parallel = clamp_parallel(parallel);
+    let resume = resume.unwrap_or(false);
     let dest = PathBuf::from(&local_dest);
     std::fs::create_dir_all(&dest)
         .map_err(|e| format!("create_dir_all {}: {}", dest.display(), e))?;
@@ -641,10 +672,10 @@ pub fn remote_copy_to_local(
             let error_slot = error_slot.clone();
             let h = match conn.protocol {
                 Protocol::Ftp => thread::spawn(move || {
-                    worker_download_ftp(conn, queue, progress, ctl, error_slot)
+                    worker_download_ftp(conn, queue, progress, ctl, error_slot, resume)
                 }),
                 Protocol::Sftp => thread::spawn(move || {
-                    worker_download_sftp(conn, queue, progress, ctl, error_slot)
+                    worker_download_sftp(conn, queue, progress, ctl, error_slot, resume)
                 }),
             };
             handles.push(h);
@@ -693,8 +724,10 @@ pub fn remote_copy_from_local(
     local_paths: Vec<String>,
     remote_dest: String,
     parallel: Option<usize>,
+    resume: Option<bool>,
 ) -> Result<u64, String> {
     let parallel = clamp_parallel(parallel);
+    let resume = resume.unwrap_or(false);
     let conn = get_connection_with_password(&connection_id)?;
     let ctl = register(&transfer_id);
 
@@ -772,10 +805,10 @@ pub fn remote_copy_from_local(
             let error_slot = error_slot.clone();
             let h = match conn.protocol {
                 Protocol::Ftp => thread::spawn(move || {
-                    worker_upload_ftp(conn, queue, progress, ctl, error_slot)
+                    worker_upload_ftp(conn, queue, progress, ctl, error_slot, resume)
                 }),
                 Protocol::Sftp => thread::spawn(move || {
-                    worker_upload_sftp(conn, queue, progress, ctl, error_slot)
+                    worker_upload_sftp(conn, queue, progress, ctl, error_slot, resume)
                 }),
             };
             handles.push(h);

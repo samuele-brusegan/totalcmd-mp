@@ -192,6 +192,12 @@ impl SftpClient {
         Ok(size)
     }
 
+    /// Remote file size in bytes, or None if it can't be determined.
+    pub fn size(&self, path: &str) -> Option<u64> {
+        let sftp = self.session.sftp().ok()?;
+        sftp.stat(Path::new(path)).ok().and_then(|s| s.size)
+    }
+
     pub fn mkdir(&self, path: &str) -> Result<(), String> {
         let sftp = self.session.sftp()
             .map_err(|e| format!("SFTP subsystem failed: {}", e))?;

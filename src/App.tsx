@@ -26,6 +26,7 @@ import { GitPanel } from './components/git/GitPanel';
 import { usePanelStore } from './stores/panelStore';
 import { useUIStore } from './stores/uiStore';
 import { useGitStore } from './stores/gitStore';
+import { useTransferQueueStore } from './stores/transferQueueStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 
 function DialogManager() {
@@ -80,6 +81,8 @@ export default function App() {
 
   useEffect(() => {
     initializePanels();
+    // Any transfer left "running" from a previous session is now interrupted.
+    useTransferQueueStore.getState().reconcileOnStartup();
   }, [initializePanels]);
 
   // Sync git store with active panel cwd (only for local tabs)

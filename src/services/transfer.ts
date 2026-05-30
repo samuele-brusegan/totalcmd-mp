@@ -7,6 +7,7 @@ import {
 } from './connections';
 import { useTransferStore } from '../stores/transferStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useTransferQueueStore, type QueueEntry } from '../stores/transferQueueStore';
 import {
   detectConflicts,
   uniqueName,
@@ -162,76 +163,161 @@ export async function copyAcrossPanels(args: CopyArgs): Promise<string> {
 
   // 2. remote → local
   if (sourceRemote && !destRemote) {
-    const id = newId();
     const isDir = sourcePaths.map((p) => isDirFor(sourceTab, p));
-    // The store will populate progress from backend events; we just give it
-    // a label up-front.
-    useTransferStore.setState((s) => ({
-      transfers: [
-        ...s.transfers,
-        {
-          transferId: id,
-          kind: 'download',
-          label: transferLabel(args, 'Download'),
-          currentFile: '',
-          fileBytes: 0,
-          fileTotal: 0,
-          itemsDone: 0,
-          itemsTotal: 0,
-          bytesDone: 0,
-          bytesTotal: 0,
-          status: 'scanning',
-          message: null,
-        },
-      ],
-    }));
-    const parallel = useSettingsStore.getState().ftpParallelTransfers;
-    const bytes = await remoteCopyToLocal(
-      id,
+    const bytes = await runDownload(
       sourceTab.connectionId!,
       sourcePaths,
       isDir,
       destDir,
-      parallel
+      transferLabel(args, 'Download')
     );
     return `Downloaded ${sourcePaths.length} item(s) (${formatBytes(bytes)})`;
   }
 
   // 3. local → remote
   if (!sourceRemote && destRemote) {
-    const id = newId();
-    useTransferStore.setState((s) => ({
-      transfers: [
-        ...s.transfers,
-        {
-          transferId: id,
-          kind: 'upload',
-          label: transferLabel(args, 'Upload'),
-          currentFile: '',
-          fileBytes: 0,
-          fileTotal: 0,
-          itemsDone: 0,
-          itemsTotal: 0,
-          bytesDone: 0,
-          bytesTotal: 0,
-          status: 'scanning',
-          message: null,
-        },
-      ],
-    }));
-    const parallel = useSettingsStore.getState().ftpParallelTransfers;
-    const bytes = await remoteCopyFromLocal(
-      id,
+    const bytes = await runUpload(
       destTab.connectionId!,
       sourcePaths,
       destDir,
-      parallel
+      transferLabel(args, 'Upload')
     );
     return `Uploaded ${sourcePaths.length} item(s) (${formatBytes(bytes)})`;
   }
 
   throw new Error(
     'Direct remote → remote copy is not supported yet. Download to a local panel first, then upload.'
+  );
+}
+
+/** Add a placeholder progress entry that the backend will then populate via
+ *  `transfer-progress` events. */
+function registerRemoteProgress(id: string, kind: 'download' | 'upload', label: string) {
+  useTransferStore.setState((s) => ({
+    transfers: [
+      ...s.transfers,
+      {
+        transferId: id,
+        kind,
+        label,
+        currentFile: '',
+        fileBytes: 0,
+        fileTotal: 0,
+        itemsDone: 0,
+        itemsTotal: 0,
+        bytesDone: 0,
+        bytesTotal: 0,
+        status: 'scanning',
+        message: null,
+      },
+    ],
+  }));
+}
+
+/** Run a download, recording it in the persistent queue so it can be resumed
+ *  after an interruption or restart. */
+async function runDownload(
+  connectionId: string,
+  sourcePaths: string[],
+  isDir: boolean[],
+  destDir: string,
+  label: string,
+  resume = false
+): Promise<number> {
+  const id = newId();
+  const queue = useTransferQueueStore.getState();
+  registerRemoteProgress(id, 'download', label);
+  queue.add({
+    id,
+    label,
+    kind: 'download',
+    connectionId,
+    sourcePaths,
+    isDir,
+    destDir,
+    status: 'running',
+    message: null,
+  });
+  const parallel = useSettingsStore.getState().ftpParallelTransfers;
+  try {
+    const bytes = await remoteCopyToLocal(
+      id,
+      connectionId,
+      sourcePaths,
+      isDir,
+      destDir,
+      parallel,
+      resume
+    );
+    queue.update(id, { status: 'done' });
+    return bytes;
+  } catch (e) {
+    queue.update(id, { status: 'error', message: String(e) });
+    throw e;
+  }
+}
+
+/** Run an upload, recording it in the persistent queue. */
+async function runUpload(
+  connectionId: string,
+  sourcePaths: string[],
+  destDir: string,
+  label: string,
+  resume = false
+): Promise<number> {
+  const id = newId();
+  const queue = useTransferQueueStore.getState();
+  registerRemoteProgress(id, 'upload', label);
+  queue.add({
+    id,
+    label,
+    kind: 'upload',
+    connectionId,
+    sourcePaths,
+    isDir: [],
+    destDir,
+    status: 'running',
+    message: null,
+  });
+  const parallel = useSettingsStore.getState().ftpParallelTransfers;
+  try {
+    const bytes = await remoteCopyFromLocal(
+      id,
+      connectionId,
+      sourcePaths,
+      destDir,
+      parallel,
+      resume
+    );
+    queue.update(id, { status: 'done' });
+    return bytes;
+  } catch (e) {
+    queue.update(id, { status: 'error', message: String(e) });
+    throw e;
+  }
+}
+
+/** Resume (or retry) a previously interrupted/failed queued transfer. Already
+ *  fully-transferred files are skipped via the backend `resume` flag. */
+export async function resumeQueued(entry: QueueEntry): Promise<number> {
+  // Drop the old entry; runDownload/runUpload create a fresh one.
+  useTransferQueueStore.getState().remove(entry.id);
+  if (entry.kind === 'download') {
+    return runDownload(
+      entry.connectionId,
+      entry.sourcePaths,
+      entry.isDir,
+      entry.destDir,
+      entry.label,
+      true
+    );
+  }
+  return runUpload(
+    entry.connectionId,
+    entry.sourcePaths,
+    entry.destDir,
+    entry.label,
+    true
   );
 }
 

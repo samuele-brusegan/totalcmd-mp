@@ -107,7 +107,8 @@ export async function remoteCopyToLocal(
   remotePaths: string[],
   isDir: boolean[],
   localDest: string,
-  parallel: number
+  parallel: number,
+  resume = false
 ): Promise<number> {
   return invoke<number>('remote_copy_to_local', {
     transferId,
@@ -116,6 +117,7 @@ export async function remoteCopyToLocal(
     isDir,
     localDest,
     parallel,
+    resume,
   });
 }
 
@@ -124,7 +126,8 @@ export async function remoteCopyFromLocal(
   connectionId: string,
   localPaths: string[],
   remoteDest: string,
-  parallel: number
+  parallel: number,
+  resume = false
 ): Promise<number> {
   return invoke<number>('remote_copy_from_local', {
     transferId,
@@ -132,6 +135,7 @@ export async function remoteCopyFromLocal(
     localPaths,
     remoteDest,
     parallel,
+    resume,
   });
 }
 

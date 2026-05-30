@@ -255,6 +255,11 @@ impl FtpClient {
         Ok(size)
     }
 
+    /// Remote file size in bytes, or None if it can't be determined.
+    pub fn size(&mut self, path: &str) -> Option<u64> {
+        with_stream!(self, s, { s.size(path).ok().map(|n| n as u64) })
+    }
+
     pub fn mkdir(&mut self, path: &str) -> Result<(), String> {
         with_stream!(self, s, {
             s.mkdir(path).map_err(|e| format!("FTP mkdir failed: {}", e))

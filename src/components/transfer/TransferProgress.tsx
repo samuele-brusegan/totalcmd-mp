@@ -8,11 +8,14 @@ import {
   CheckCircle2,
   AlertCircle,
   Activity,
+  RotateCcw,
 } from 'lucide-react';
 import {
   useTransferStore,
   type TransferProgress as TP,
 } from '../../stores/transferStore';
+import { useTransferQueueStore, type QueueEntry } from '../../stores/transferQueueStore';
+import { resumeQueued } from '../../services/transfer';
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -57,10 +60,21 @@ export function TransferProgress() {
   const removeTransfer = useTransferStore((s) => s.removeTransfer);
   const clearFinished = useTransferStore((s) => s.clearFinished);
   const startListening = useTransferStore((s) => s.startListening);
+  const queueEntries = useTransferQueueStore((s) => s.entries);
+  const removeQueued = useTransferQueueStore((s) => s.remove);
 
   useEffect(() => {
     startListening();
   }, [startListening]);
+
+  // Resumable = queue entries left interrupted (restart) or failed, that don't
+  // already have a live progress row.
+  const resumable = useMemo(() => {
+    const liveIds = new Set(transfers.map((t) => t.transferId));
+    return queueEntries.filter(
+      (e) => (e.status === 'interrupted' || e.status === 'error') && !liveIds.has(e.id)
+    );
+  }, [queueEntries, transfers]);
 
   const { active, finished } = useMemo(() => {
     const a: TP[] = [];
@@ -75,10 +89,10 @@ export function TransferProgress() {
     return { active: a, finished: f };
   }, [transfers]);
 
-  if (transfers.length === 0) return null;
+  if (transfers.length === 0 && resumable.length === 0) return null;
 
   // Minimized chip in the corner
-  if (minimized) {
+  if (minimized && transfers.length > 0) {
     const totalPct = active.length
       ? Math.round(
           active.reduce((acc, t) => acc + pct(t.bytesDone, t.bytesTotal), 0) /
@@ -133,7 +147,17 @@ export function TransferProgress() {
         </div>
       </div>
 
-      <div className="max-h-[180px] overflow-y-auto">
+      <div className="max-h-[220px] overflow-y-auto">
+        {resumable.map((e) => (
+          <ResumableRow
+            key={e.id}
+            e={e}
+            onResume={() => {
+              resumeQueued(e).catch((err) => console.error('Resume failed:', err));
+            }}
+            onDismiss={() => removeQueued(e.id)}
+          />
+        ))}
         {transfers.map((t) => (
           <TransferRow
             key={t.transferId}
@@ -144,6 +168,49 @@ export function TransferProgress() {
           />
         ))}
       </div>
+    </div>
+  );
+}
+
+function ResumableRow({
+  e,
+  onResume,
+  onDismiss,
+}: {
+  e: QueueEntry;
+  onResume: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="px-3 py-1.5 border-b border-[var(--color-border)]/40 bg-yellow-900/10">
+      <div className="flex items-center gap-2 text-xs">
+        <AlertCircle size={12} className="text-yellow-300 flex-shrink-0" />
+        <span className="flex-1 truncate text-[var(--color-text-primary)]" title={e.label}>
+          {e.label}
+        </span>
+        <span className="text-[10px] uppercase text-yellow-300">
+          {e.status === 'interrupted' ? 'interrupted' : 'failed'}
+        </span>
+        <button
+          onClick={onResume}
+          className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] bg-[var(--color-accent)] text-[var(--color-bg-primary)] hover:bg-[var(--color-accent-hover)] font-semibold"
+          title="Resume (skip already-transferred files)"
+        >
+          <RotateCcw size={10} /> Resume
+        </button>
+        <button
+          onClick={onDismiss}
+          className="p-1 rounded hover:bg-[var(--color-bg-active)]"
+          title="Dismiss"
+        >
+          <X size={11} />
+        </button>
+      </div>
+      {e.message && (
+        <div className="mt-0.5 text-[10px] text-red-300 truncate" title={e.message}>
+          {e.message}
+        </div>
+      )}
     </div>
   );
 }

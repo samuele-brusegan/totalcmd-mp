@@ -68,6 +68,16 @@ export function useKeyboardShortcuts() {
         return;
       }
 
+      // Ctrl+U - disk usage analyzer for the active local directory
+      if (e.key === 'u' && e.ctrlKey) {
+        e.preventDefault();
+        const tab = getActiveTab(activeSide);
+        if (tab && !tab.isRemote && !tab.archivePath) {
+          openDialog('disk-usage', { path: tab.currentPath });
+        }
+        return;
+      }
+
       // Ctrl+B - toggle directory tree sidebar
       if (e.key === 'b' && e.ctrlKey) {
         e.preventDefault();

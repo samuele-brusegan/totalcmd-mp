@@ -54,6 +54,7 @@ pub fn run() {
             commands::local_fs::get_drives,
             commands::local_fs::read_file_text,
             commands::local_fs::search_files,
+            commands::local_fs::disk_usage,
             commands::local_fs::chmod_local,
             commands::connections::get_connections,
             commands::connections::save_connection,

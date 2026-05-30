@@ -77,6 +77,15 @@ pub fn search_files(start_path: String, pattern: String) -> Result<Vec<FileEntry
     fs_service::search_files(&start_path, &pattern)
 }
 
+/// Disk-usage analysis runs the heavy recursive walk on a blocking worker so
+/// the UI stays responsive while scanning large trees.
+#[tauri::command]
+pub async fn disk_usage(path: String) -> Result<Vec<fs_service::UsageEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || fs_service::disk_usage(&path))
+        .await
+        .map_err(|e| format!("disk_usage task failed: {}", e))?
+}
+
 #[cfg(unix)]
 #[tauri::command]
 pub fn chmod_local(path: String, mode: u32) -> Result<(), String> {

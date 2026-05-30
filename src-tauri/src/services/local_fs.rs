@@ -315,6 +315,99 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// One row of the disk-usage analyzer: a direct child of the scanned dir and
+/// its recursively-computed total size.
+#[derive(serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageEntry {
+    pub name: String,
+    pub path: String,
+    pub size: u64,
+    pub is_dir: bool,
+}
+
+/// Recursively sum the byte size of everything under `path`.
+fn dir_total_size(path: &Path) -> u64 {
+    let mut total = 0u64;
+    for entry in WalkDir::new(path)
+        .min_depth(1)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        if let Ok(meta) = entry.metadata() {
+            if meta.is_file() {
+                total += meta.len();
+            }
+        }
+    }
+    total
+}
+
+/// Compute the size of each immediate child of `path`, parallelizing the
+/// recursive walk of subdirectories across worker threads. Returns rows sorted
+/// by size descending. Intended to be run off the UI thread.
+pub fn disk_usage(path: &str) -> Result<Vec<UsageEntry>, String> {
+    let dir = Path::new(path);
+    if !dir.is_dir() {
+        return Err(format!("Not a directory: {}", path));
+    }
+
+    let mut children: Vec<(String, std::path::PathBuf, bool)> = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| format!("read_dir: {}", e))? {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        let name = entry.file_name().to_string_lossy().to_string();
+        let p = entry.path();
+        let is_dir = p.is_dir();
+        children.push((name, p, is_dir));
+    }
+
+    // Parallelize the heavy recursive walks across a bounded thread pool.
+    use std::sync::{Arc, Mutex};
+    let queue = Arc::new(Mutex::new(children.into_iter().collect::<Vec<_>>()));
+    let results: Arc<Mutex<Vec<UsageEntry>>> = Arc::new(Mutex::new(Vec::new()));
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .clamp(1, 16);
+
+    let mut handles = Vec::with_capacity(workers);
+    for _ in 0..workers {
+        let queue = queue.clone();
+        let results = results.clone();
+        handles.push(std::thread::spawn(move || loop {
+            let item = queue.lock().unwrap().pop();
+            let (name, p, is_dir) = match item {
+                Some(x) => x,
+                None => break,
+            };
+            let size = if is_dir {
+                dir_total_size(&p)
+            } else {
+                fs::metadata(&p).map(|m| m.len()).unwrap_or(0)
+            };
+            results.lock().unwrap().push(UsageEntry {
+                name,
+                path: p.to_string_lossy().to_string(),
+                size,
+                is_dir,
+            });
+        }));
+    }
+    for h in handles {
+        let _ = h.join();
+    }
+
+    let mut out = Arc::try_unwrap(results)
+        .map(|m| m.into_inner().unwrap())
+        .unwrap_or_default();
+    out.sort_by(|a, b| b.size.cmp(&a.size));
+    Ok(out)
+}
+
 pub fn read_file_text(path: &str, _encoding: Option<String>) -> Result<String, String> {
     fs::read_to_string(path).map_err(|e| format!("Failed to read file: {}", e))
 }

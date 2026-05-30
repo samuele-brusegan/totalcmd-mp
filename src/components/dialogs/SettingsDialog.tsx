@@ -251,6 +251,7 @@ const SHORTCUTS = [
   { key: 'Ctrl+1…0', label: 'Jump to bookmark slot' },
   { key: 'Alt+←/→', label: 'History back / forward' },
   { key: 'Ctrl+B', label: 'Toggle directory tree' },
+  { key: 'Ctrl+U', label: 'Disk usage analyzer' },
   { key: 'Ctrl+S', label: 'Quick filter' },
   { key: 'Ctrl+Shift+F', label: 'Search files' },
   { key: 'Ctrl+F', label: 'Connection manager' },

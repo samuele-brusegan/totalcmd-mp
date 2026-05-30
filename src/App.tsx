@@ -23,6 +23,7 @@ import { DirCompareDialog } from './components/dialogs/DirCompareDialog';
 import { ConflictDialog } from './components/dialogs/ConflictDialog';
 import { CommandPalette } from './components/dialogs/CommandPalette';
 import { PackDialog } from './components/dialogs/PackDialog';
+import { DiskUsageDialog } from './components/dialogs/DiskUsageDialog';
 import { TransferProgress } from './components/transfer/TransferProgress';
 import { GitPanel } from './components/git/GitPanel';
 import { usePanelStore } from './stores/panelStore';
@@ -69,6 +70,8 @@ function DialogManager() {
       return <CommandPalette />;
     case 'pack':
       return <PackDialog />;
+    case 'disk-usage':
+      return <DiskUsageDialog />;
     default:
       return null;
   }

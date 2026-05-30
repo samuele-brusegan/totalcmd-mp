@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-type DialogType = 'mkdir' | 'rename' | 'delete-confirm' | 'quick-filter' | 'search' | 'connection-manager' | 'drive-selector' | 'quick-connect' | 'file-viewer' | 'chmod' | 'settings' | 'help' | 'multi-rename' | 'dir-compare' | 'conflict' | 'command-palette' | 'pack' | null;
+type DialogType = 'mkdir' | 'rename' | 'delete-confirm' | 'quick-filter' | 'search' | 'connection-manager' | 'drive-selector' | 'quick-connect' | 'file-viewer' | 'chmod' | 'settings' | 'help' | 'multi-rename' | 'dir-compare' | 'conflict' | 'command-palette' | 'pack' | 'disk-usage' | null;
 type Theme = 'dark' | 'light';
 
 interface UIStore {

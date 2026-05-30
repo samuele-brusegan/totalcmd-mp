@@ -60,6 +60,18 @@ export async function getDrives(): Promise<DriveInfo[]> {
   return invoke<DriveInfo[]>('get_drives');
 }
 
+export interface UsageEntry {
+  name: string;
+  path: string;
+  size: number;
+  isDir: boolean;
+}
+
+/** Recursively compute the size of each child of `path` (runs off the UI thread). */
+export async function diskUsage(path: string): Promise<UsageEntry[]> {
+  return invoke<UsageEntry[]>('disk_usage', { path });
+}
+
 export async function readFileText(path: string, encoding?: string): Promise<string> {
   return invoke<string>('read_file_text', { path, encoding: encoding ?? null });
 }

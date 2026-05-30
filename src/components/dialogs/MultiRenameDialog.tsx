@@ -38,34 +38,59 @@ export function MultiRenameDialog() {
   const [extPattern, setExtPattern] = useState('[E]');
   const [searchStr, setSearchStr] = useState('');
   const [replaceStr, setReplaceStr] = useState('');
+  const [useRegex, setUseRegex] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<string[]>([]);
 
-  const entries: RenameEntry[] = useMemo(() => {
-    return paths.map((p, i) => {
+  // Substitute counter tokens (%d, %03d) in a replacement string for one item.
+  const subCounter = (str: string, index: number): string =>
+    str
+      .replace(/%0(\d+)d/g, (_, pad) => String(index + 1).padStart(parseInt(pad, 10), '0'))
+      .replace(/%d/g, String(index + 1));
+
+  const { entries, regexError } = useMemo<{ entries: RenameEntry[]; regexError: string | null }>(() => {
+    let re: RegExp | null = null;
+    let err: string | null = null;
+    if (useRegex && searchStr) {
+      try {
+        re = new RegExp(searchStr, 'g');
+      } catch (e) {
+        err = `Invalid regex: ${e}`;
+      }
+    }
+
+    const list = paths.map((p, i) => {
       const fullName = p.split('/').pop() || '';
       const dotIdx = fullName.lastIndexOf('.');
       const baseName = dotIdx > 0 ? fullName.substring(0, dotIdx) : fullName;
       const ext = dotIdx > 0 ? fullName.substring(dotIdx + 1) : '';
 
-      let newBase = applyPattern(baseName, ext, namePattern, i);
-      let newExt = applyPattern(baseName, ext, extPattern, i);
+      const newBase = applyPattern(baseName, ext, namePattern, i);
+      const newExt = applyPattern(baseName, ext, extPattern, i);
+      let newName = newExt ? `${newBase}.${newExt}` : newBase;
 
       if (searchStr) {
-        newBase = newBase.split(searchStr).join(replaceStr);
-        newExt = newExt.split(searchStr).join(replaceStr);
+        if (useRegex) {
+          if (re) {
+            try {
+              // Reset lastIndex (global regex is reused across items).
+              re.lastIndex = 0;
+              newName = newName.replace(re, subCounter(replaceStr, i));
+            } catch {
+              /* leave unchanged on per-item failure */
+            }
+          }
+        } else {
+          newName = newName.split(searchStr).join(subCounter(replaceStr, i));
+        }
       }
 
-      const newName = newExt ? `${newBase}.${newExt}` : newBase;
-
-      return {
-        originalPath: p,
-        originalName: fullName,
-        newName,
-      };
+      return { originalPath: p, originalName: fullName, newName };
     });
-  }, [paths, namePattern, extPattern, searchStr, replaceStr]);
+
+    return { entries: list, regexError: err };
+  }, [paths, namePattern, extPattern, searchStr, replaceStr, useRegex]);
 
   const handleRename = async () => {
     setRenaming(true);
@@ -150,8 +175,28 @@ export function MultiRenameDialog() {
             </label>
           </div>
 
-          <div className="text-[10px] text-[var(--color-text-muted)]">
-            Placeholders: [N] = name, [E] = extension, [C] = counter, [C1:3] = counter from 1 padded to 3 digits
+          <div className="flex items-center justify-between">
+            <label className="flex items-center gap-1.5 text-xs text-[var(--color-text-primary)]">
+              <input
+                type="checkbox"
+                checked={useRegex}
+                onChange={(e) => setUseRegex(e.target.checked)}
+                className="w-3.5 h-3.5"
+              />
+              Regex search/replace
+            </label>
+            {regexError && (
+              <span className="text-[10px] text-[var(--color-archive)]">{regexError}</span>
+            )}
+          </div>
+
+          <div className="text-[10px] text-[var(--color-text-muted)] leading-snug">
+            Patterns: <code>[N]</code> name, <code>[E]</code> extension, <code>[C]</code> counter,
+            {' '}<code>[C1:3]</code> counter from 1 padded to 3.
+            {' '}Replace counter: <code>%d</code>, <code>%03d</code>.
+            {useRegex && (
+              <> Regex refs: <code>$1</code>, named <code>$&lt;year&gt;</code>.</>
+            )}
           </div>
 
           <div className="border border-[var(--color-border)] rounded max-h-[200px] overflow-y-auto">

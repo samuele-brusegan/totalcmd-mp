@@ -47,6 +47,16 @@ pub fn move_items(sources: Vec<String>, dest_dir: String) -> Result<(), String> 
 }
 
 #[tauri::command]
+pub fn copy_item_as(source: String, dest: String) -> Result<(), String> {
+    fs_service::copy_item_as(&source, &dest)
+}
+
+#[tauri::command]
+pub fn move_item_as(source: String, dest: String) -> Result<(), String> {
+    fs_service::move_item_as(&source, &dest)
+}
+
+#[tauri::command]
 pub fn get_drives() -> Result<Vec<DriveInfo>, String> {
     fs_service::get_drives()
 }

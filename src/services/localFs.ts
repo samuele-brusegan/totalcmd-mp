@@ -46,6 +46,16 @@ export async function moveItems(sources: string[], destDir: string): Promise<voi
   return invoke<void>('move_items', { sources, destDir });
 }
 
+/** Copy a single item to an explicit destination path (for conflict "rename"). */
+export async function copyItemAs(source: string, dest: string): Promise<void> {
+  return invoke<void>('copy_item_as', { source, dest });
+}
+
+/** Move a single item to an explicit destination path (for conflict "rename"). */
+export async function moveItemAs(source: string, dest: string): Promise<void> {
+  return invoke<void>('move_item_as', { source, dest });
+}
+
 export async function getDrives(): Promise<DriveInfo[]> {
   return invoke<DriveInfo[]>('get_drives');
 }

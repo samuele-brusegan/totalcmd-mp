@@ -49,6 +49,8 @@ pub fn run() {
             commands::local_fs::rename_item,
             commands::local_fs::copy_items,
             commands::local_fs::move_items,
+            commands::local_fs::copy_item_as,
+            commands::local_fs::move_item_as,
             commands::local_fs::get_drives,
             commands::local_fs::read_file_text,
             commands::local_fs::search_files,

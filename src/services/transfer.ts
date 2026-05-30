@@ -1,5 +1,5 @@
 import type { PanelTab } from '../types';
-import { copyItems, moveItems, deleteItems } from './localFs';
+import { copyItems, moveItems, deleteItems, copyItemAs, moveItemAs } from './localFs';
 import {
   remoteCopyToLocal,
   remoteCopyFromLocal,
@@ -7,12 +7,121 @@ import {
 } from './connections';
 import { useTransferStore } from '../stores/transferStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import {
+  detectConflicts,
+  uniqueName,
+  type ConflictItem,
+  type ResolutionMap,
+} from './conflicts';
 
 interface CopyArgs {
   sourceTab: PanelTab;
   sourcePaths: string[];
   destTab: PanelTab;
   destDir: string;
+}
+
+export type TransferMode = 'copy' | 'move';
+
+/** Callback used to ask the user how to resolve naming conflicts. Returns the
+ *  per-name resolution map, or null if the user cancelled the whole operation. */
+export type AskResolutions = (
+  conflicts: ConflictItem[]
+) => Promise<ResolutionMap | null>;
+
+function baseName(p: string): string {
+  return p.replace(/\/+$/, '').split('/').pop() || p;
+}
+
+/** Detect conflicts, optionally prompt the user, then execute the copy/move
+ *  honouring the chosen resolutions. */
+export async function copyOrMove(
+  args: CopyArgs,
+  mode: TransferMode,
+  askResolutions: AskResolutions
+): Promise<string> {
+  const conflicts = await detectConflicts(
+    args.sourceTab,
+    args.sourcePaths,
+    args.destTab,
+    args.destDir
+  );
+  let resolutions: ResolutionMap = {};
+  if (conflicts.length > 0) {
+    const res = await askResolutions(conflicts);
+    if (res === null) return 'Cancelled';
+    resolutions = res;
+  }
+  return transferWithResolution(args, mode, resolutions);
+}
+
+/** Execute a copy/move given a resolution map (keyed by colliding file name).
+ *  Names absent from the map are transferred normally (overwrite semantics). */
+export async function transferWithResolution(
+  args: CopyArgs,
+  mode: TransferMode,
+  resolutions: ResolutionMap
+): Promise<string> {
+  const { sourceTab, sourcePaths, destTab, destDir } = args;
+  const sourceRemote = Boolean(sourceTab.isRemote && sourceTab.connectionId);
+  const destRemote = Boolean(destTab.isRemote && destTab.connectionId);
+  const local = !sourceRemote && !destRemote;
+
+  const existing = new Set(destTab.files.map((f) => f.name));
+  const batch: string[] = [];
+  const renames: { source: string; dest: string }[] = [];
+
+  for (const sp of sourcePaths) {
+    const name = baseName(sp);
+    const action = resolutions[name];
+    if (!action || action === 'overwrite') {
+      batch.push(sp);
+    } else if (action === 'skip') {
+      // dropped
+    } else if (action === 'skip-if-newer') {
+      const srcM = sourceTab.files.find((f) => f.path === sp)?.modified ?? null;
+      const dstM = destTab.files.find((f) => f.name === name)?.modified ?? null;
+      const newer = srcM ? !dstM || srcM > dstM : false;
+      if (newer) batch.push(sp);
+    } else if (action === 'rename') {
+      if (local) {
+        const target = uniqueName(name, existing);
+        existing.add(target);
+        renames.push({ source: sp, dest: `${destDir.replace(/\/$/, '')}/${target}` });
+      } else {
+        // Renaming on conflict is not supported for remote transfers; overwrite.
+        batch.push(sp);
+      }
+    }
+  }
+
+  if (batch.length === 0 && renames.length === 0) return 'Nothing to transfer';
+
+  // Remote-involved transfers: delegate to the existing helpers (batch only).
+  if (!local) {
+    const sub: CopyArgs = { ...args, sourcePaths: batch };
+    return mode === 'copy' ? copyAcrossPanels(sub) : moveAcrossPanels(sub);
+  }
+
+  // Local ↔ local: single progress entry covering batch + renames.
+  const id = newId();
+  const store = useTransferStore.getState();
+  store.registerLocal(id, transferLabel(args, mode === 'copy' ? 'Copy' : 'Move'));
+  try {
+    if (mode === 'copy') {
+      if (batch.length) await copyItems(batch, destDir);
+      for (const r of renames) await copyItemAs(r.source, r.dest);
+    } else {
+      if (batch.length) await moveItems(batch, destDir);
+      for (const r of renames) await moveItemAs(r.source, r.dest);
+    }
+    store.finishLocal(id, true);
+  } catch (e) {
+    store.finishLocal(id, false, String(e));
+    throw e;
+  }
+  const n = batch.length + renames.length;
+  return `${mode === 'copy' ? 'Copied' : 'Moved'} ${n} item(s)`;
 }
 
 function isDirFor(tab: PanelTab, path: string): boolean {

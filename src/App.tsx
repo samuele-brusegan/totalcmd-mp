@@ -20,6 +20,7 @@ import { SettingsDialog } from './components/dialogs/SettingsDialog';
 import { HelpDialog } from './components/dialogs/HelpDialog';
 import { MultiRenameDialog } from './components/dialogs/MultiRenameDialog';
 import { DirCompareDialog } from './components/dialogs/DirCompareDialog';
+import { ConflictDialog } from './components/dialogs/ConflictDialog';
 import { TransferProgress } from './components/transfer/TransferProgress';
 import { GitPanel } from './components/git/GitPanel';
 import { usePanelStore } from './stores/panelStore';
@@ -59,6 +60,8 @@ function DialogManager() {
       return <MultiRenameDialog />;
     case 'dir-compare':
       return <DirCompareDialog />;
+    case 'conflict':
+      return <ConflictDialog />;
     default:
       return null;
   }

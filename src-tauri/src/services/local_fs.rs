@@ -263,6 +263,41 @@ pub fn move_items(sources: Vec<String>, dest_dir: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Copy a single item (file or directory) to an explicit destination path.
+/// Used for conflict-resolution "rename" so the target name can differ from
+/// the source name.
+pub fn copy_item_as(source: &str, dest: &str) -> Result<(), String> {
+    let src = Path::new(source);
+    let dst = Path::new(dest);
+    if src.is_dir() {
+        copy_dir_recursive(src, dst)
+    } else {
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create parent dir: {}", e))?;
+        }
+        fs::copy(src, dst)
+            .map(|_| ())
+            .map_err(|e| format!("Failed to copy {} to {}: {}", source, dest, e))
+    }
+}
+
+/// Move a single item (file or directory) to an explicit destination path.
+pub fn move_item_as(source: &str, dest: &str) -> Result<(), String> {
+    let src = Path::new(source);
+    let dst = Path::new(dest);
+    if fs::rename(src, dst).is_ok() {
+        return Ok(());
+    }
+    // Cross-device or other rename failure: fall back to copy + delete.
+    copy_item_as(source, dest)?;
+    if src.is_dir() {
+        fs::remove_dir_all(src).map_err(|e| format!("Failed to remove source after move: {}", e))
+    } else {
+        fs::remove_file(src).map_err(|e| format!("Failed to remove source after move: {}", e))
+    }
+}
+
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     fs::create_dir_all(dst).map_err(|e| format!("Failed to create directory {}: {}", dst.display(), e))?;
 

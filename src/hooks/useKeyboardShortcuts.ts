@@ -3,7 +3,8 @@ import { usePanelStore } from '../stores/panelStore';
 import { useUIStore } from '../stores/uiStore';
 import { useGitStore } from '../stores/gitStore';
 import { deleteItems, trashItems } from '../services/localFs';
-import { copyAcrossPanels, moveAcrossPanels } from '../services/transfer';
+import { copyOrMove } from '../services/transfer';
+import { promptConflicts } from '../services/conflictPrompt';
 import { useUndoStore } from '../stores/undoStore';
 import { useSettingsStore } from '../stores/settingsStore';
 
@@ -226,12 +227,17 @@ export function useKeyboardShortcuts() {
             const destTab = getActiveTab(otherSide);
             if (sources.length > 0 && sourceTab && destTab) {
               try {
-                await copyAcrossPanels({
-                  sourceTab,
-                  sourcePaths: sources,
-                  destTab,
-                  destDir: destTab.currentPath,
-                });
+                const allowRename = !sourceTab.isRemote && !destTab.isRemote;
+                await copyOrMove(
+                  {
+                    sourceTab,
+                    sourcePaths: sources,
+                    destTab,
+                    destDir: destTab.currentPath,
+                  },
+                  'copy',
+                  promptConflicts('copy', allowRename)
+                );
                 await refreshPanel(otherSide);
               } catch (err) {
                 console.error('Copy failed:', err);
@@ -255,12 +261,17 @@ export function useKeyboardShortcuts() {
             const destTab = getActiveTab(otherSide);
             if (sources.length > 0 && sourceTab && destTab) {
               try {
-                await moveAcrossPanels({
-                  sourceTab,
-                  sourcePaths: sources,
-                  destTab,
-                  destDir: destTab.currentPath,
-                });
+                const allowRename = !sourceTab.isRemote && !destTab.isRemote;
+                await copyOrMove(
+                  {
+                    sourceTab,
+                    sourcePaths: sources,
+                    destTab,
+                    destDir: destTab.currentPath,
+                  },
+                  'move',
+                  promptConflicts('move', allowRename)
+                );
                 // Record undo for local → local moves (reversible by moving back).
                 if (!sourceTab.isRemote && !destTab.isRemote) {
                   const movedPaths = sources.map(

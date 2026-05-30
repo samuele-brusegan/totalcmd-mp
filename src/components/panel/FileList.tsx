@@ -2,7 +2,8 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { Folder, File, FileArchive, Link2, Loader2 } from 'lucide-react';
 import { usePanelStore } from '../../stores/panelStore';
 import { formatFileSize, formatDate, getFileTypeClass } from '../../utils/formatters';
-import { copyAcrossPanels } from '../../services/transfer';
+import { copyOrMove } from '../../services/transfer';
+import { promptConflicts } from '../../services/conflictPrompt';
 import type { PanelSide, FileEntry } from '../../types';
 
 interface FileListProps {
@@ -243,12 +244,17 @@ export function FileList({ side }: FileListProps) {
         if (sourceSide === side) return;
         const sourceTab = usePanelStore.getState().getActiveTab(sourceSide);
         if (!sourceTab) return;
-        await copyAcrossPanels({
-          sourceTab,
-          sourcePaths: paths,
-          destTab: tab,
-          destDir: tab.currentPath,
-        });
+        const allowRename = !sourceTab.isRemote && !tab.isRemote;
+        await copyOrMove(
+          {
+            sourceTab,
+            sourcePaths: paths,
+            destTab: tab,
+            destDir: tab.currentPath,
+          },
+          'copy',
+          promptConflicts('copy', allowRename)
+        );
         await refreshPanel(side);
       } catch (err) {
         console.error('Drop copy failed:', err);

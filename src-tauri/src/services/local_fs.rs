@@ -112,6 +112,44 @@ pub fn list_directory(path: &str) -> Result<Vec<FileEntry>, String> {
     Ok(entries)
 }
 
+/// A user plugin: its file stem (name) and JavaScript source.
+#[derive(serde::Serialize, Clone)]
+pub struct PluginFile {
+    pub name: String,
+    pub code: String,
+}
+
+/// Read all `*.js` plugins from `~/.config/totalcmd-mp/plugins/`.
+pub fn list_plugins() -> Result<Vec<PluginFile>, String> {
+    let mut dir = dirs::config_dir().ok_or_else(|| "No config dir".to_string())?;
+    dir.push("totalcmd-mp");
+    dir.push("plugins");
+    if !dir.exists() {
+        // Create it so users have a place to drop plugins.
+        let _ = fs::create_dir_all(&dir);
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(&dir).map_err(|e| format!("read plugins dir: {}", e))? {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("js") {
+            if let Ok(code) = fs::read_to_string(&path) {
+                let name = path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                out.push(PluginFile { name, code });
+            }
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
 pub fn get_home_directory() -> Result<String, String> {
     dirs::home_dir()
         .map(|p| p.to_string_lossy().to_string())

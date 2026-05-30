@@ -6,7 +6,16 @@ import { copyOrMove } from '../../services/transfer';
 import { promptConflicts } from '../../services/conflictPrompt';
 import { isSupportedArchiveName } from '../../services/archive';
 import { tagColor } from '../../services/tags';
+import { usePluginStore } from '../../stores/pluginStore';
 import type { PanelSide, FileEntry } from '../../types';
+
+function safeRender(fn: (f: FileEntry) => string, file: FileEntry): string {
+  try {
+    return String(fn(file) ?? '');
+  } catch {
+    return '';
+  }
+}
 
 interface FileListProps {
   side: PanelSide;
@@ -32,6 +41,7 @@ export function FileList({ side }: FileListProps) {
   const loadDirectory = usePanelStore((s) => s.loadDirectory);
   const navigateUp = usePanelStore((s) => s.navigateUp);
   const enterArchive = usePanelStore((s) => s.enterArchive);
+  const pluginColumns = usePluginStore((s) => s.columns);
 
   const refreshPanel = usePanelStore((s) => s.refreshPanel);
   const listRef = useRef<HTMLDivElement>(null);
@@ -332,6 +342,9 @@ export function FileList({ side }: FileListProps) {
         <div className="w-24 px-1 text-xs text-right" />
         <div className="w-36 px-1 text-xs" />
         <div className="w-20 px-1 text-xs" />
+        {pluginColumns.map((c) => (
+          <div key={c.id} className="px-1 text-xs" style={{ width: c.width ?? 80 }} />
+        ))}
       </div>
 
       {filteredFiles.map((file, index) => {
@@ -386,6 +399,16 @@ export function FileList({ side }: FileListProps) {
             <div className="w-20 px-1 text-[var(--color-text-muted)]">
               {file.permissions || ''}
             </div>
+            {pluginColumns.map((c) => (
+              <div
+                key={c.id}
+                className="px-1 text-[var(--color-text-muted)] truncate"
+                style={{ width: c.width ?? 80 }}
+                title={c.header}
+              >
+                {safeRender(c.render, file)}
+              </div>
+            ))}
           </div>
         );
       })}

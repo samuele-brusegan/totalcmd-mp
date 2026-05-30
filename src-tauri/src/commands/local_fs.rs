@@ -18,6 +18,11 @@ pub fn get_home_dir() -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn list_plugins() -> Result<Vec<fs_service::PluginFile>, String> {
+    fs_service::list_plugins()
+}
+
+#[tauri::command]
 pub fn create_dir(path: String) -> Result<(), String> {
     fs_service::create_directory(&path)
 }

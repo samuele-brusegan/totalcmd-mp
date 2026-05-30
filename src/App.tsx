@@ -32,6 +32,7 @@ import { usePanelStore } from './stores/panelStore';
 import { useUIStore } from './stores/uiStore';
 import { useGitStore } from './stores/gitStore';
 import { useTransferQueueStore } from './stores/transferQueueStore';
+import { loadPlugins } from './services/pluginHost';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 
 function DialogManager() {
@@ -98,6 +99,8 @@ export default function App() {
     initializePanels();
     // Any transfer left "running" from a previous session is now interrupted.
     useTransferQueueStore.getState().reconcileOnStartup();
+    // Load user JS plugins (~/.config/totalcmd-mp/plugins/*.js).
+    loadPlugins();
   }, [initializePanels]);
 
   // Sync git store with active panel cwd (only for local tabs)

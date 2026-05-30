@@ -5,6 +5,7 @@ import { remoteListDir } from '../services/connections';
 import { archiveList } from '../services/archive';
 import { listTagsInDir } from '../services/tags';
 import { useBookmarkStore } from './bookmarkStore';
+import { usePluginStore } from './pluginStore';
 
 function createDefaultTab(path: string): PanelTab {
   return {
@@ -141,6 +142,8 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
       if (isLocal) {
         useBookmarkStore.getState().pushHistory(path);
       }
+      // Notify plugins of navigation.
+      usePluginStore.getState().emit('navigate', { side, path, isRemote: !isLocal });
       const tags = isLocal
         ? await listTagsInDir(path).catch(() => ({} as Record<string, string[]>))
         : {};

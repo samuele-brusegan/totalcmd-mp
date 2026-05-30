@@ -309,11 +309,17 @@ export function FileList({ side }: FileListProps) {
     [tab, isActive, side, filteredFiles, setCursorIndex, navigateUp, toggleFileSelection, activate]
   );
 
+  // Keep keyboard focus on the active list. We refocus when the panel becomes
+  // active and after navigation finishes (the list is unmounted while loading,
+  // which drops focus to <body>), but only if focus isn't in a text field so we
+  // don't steal it from the path bar / dialogs.
   useEffect(() => {
-    if (isActive && listRef.current) {
-      listRef.current.focus();
-    }
-  }, [isActive]);
+    if (!isActive || tab?.loading || !listRef.current) return;
+    const active = document.activeElement as HTMLElement | null;
+    const tag = active?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    listRef.current.focus();
+  }, [isActive, tab?.loading, tab?.currentPath]);
 
   useEffect(() => {
     if (!listRef.current || !tab) return;

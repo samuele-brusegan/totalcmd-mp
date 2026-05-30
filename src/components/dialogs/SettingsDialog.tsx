@@ -1,7 +1,14 @@
-import { useState } from 'react';
-import { X, Monitor, Keyboard, Palette, FileEdit } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { X, Monitor, Keyboard, Palette, FileEdit, RotateCcw } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import {
+  useKeymapStore,
+  comboFromEvent,
+  prettyCombo,
+  ACTION_LABELS,
+  type ActionId,
+} from '../../stores/keymapStore';
 
 type SettingsTab = 'general' | 'appearance' | 'editor' | 'shortcuts';
 
@@ -213,19 +220,7 @@ export function SettingsDialog() {
               </div>
             )}
 
-            {activeTab === 'shortcuts' && (
-              <div className="space-y-1">
-                <p className="text-xs text-[var(--color-text-muted)] mb-3">Keyboard shortcuts reference</p>
-                {SHORTCUTS.map((s) => (
-                  <div key={s.key} className="flex items-center justify-between text-xs py-1">
-                    <span className="text-[var(--color-text-primary)]">{s.label}</span>
-                    <kbd className="px-2 py-0.5 bg-[var(--color-bg-primary)] border border-[var(--color-border)] rounded text-[10px] font-mono text-[var(--color-text-muted)]">
-                      {s.key}
-                    </kbd>
-                  </div>
-                ))}
-              </div>
-            )}
+            {activeTab === 'shortcuts' && <ShortcutsEditor />}
           </div>
         </div>
       </div>
@@ -233,37 +228,81 @@ export function SettingsDialog() {
   );
 }
 
-const SHORTCUTS = [
-  { key: 'F2', label: 'Refresh' },
-  { key: 'F3', label: 'View file' },
-  { key: 'Shift+F3', label: 'Diff two selected files' },
-  { key: 'F4', label: 'Edit file' },
-  { key: 'F5', label: 'Copy / extract from archive' },
-  { key: 'Alt+F5', label: 'Pack selection into archive' },
-  { key: 'F6', label: 'Move' },
-  { key: 'Shift+F6', label: 'Rename' },
-  { key: 'F7', label: 'Create directory' },
-  { key: 'F8 / Del', label: 'Delete' },
-  { key: 'Tab', label: 'Switch panel' },
-  { key: 'Ctrl+A', label: 'Select all' },
-  { key: 'Ctrl+Z', label: 'Undo last move/rename/delete' },
-  { key: 'Ctrl+K', label: 'Command palette (bookmarks/history)' },
-  { key: 'Ctrl+D', label: 'Bookmark current directory' },
-  { key: 'Ctrl+1…0', label: 'Jump to bookmark slot' },
-  { key: 'Alt+←/→', label: 'History back / forward' },
-  { key: 'Ctrl+B', label: 'Toggle directory tree' },
-  { key: 'Ctrl+U', label: 'Disk usage analyzer' },
-  { key: 'Ctrl+Shift+L', label: 'Set tags/labels' },
-  { key: '#tag in filter', label: 'Filter by tag' },
-  { key: 'Ctrl+S', label: 'Quick filter' },
-  { key: 'Ctrl+Shift+F', label: 'Search files' },
-  { key: 'Ctrl+F', label: 'Connection manager' },
-  { key: 'Ctrl+T', label: 'New tab' },
-  { key: 'Ctrl+W', label: 'Close tab' },
-  { key: 'Alt+F1', label: 'Left drive selector' },
-  { key: 'Alt+F2', label: 'Right drive selector' },
-  { key: 'Space / Insert', label: 'Toggle selection' },
-  { key: 'Numpad *', label: 'Invert selection' },
-  { key: 'Backspace', label: 'Go up' },
-  { key: 'Enter', label: 'Open / Enter directory' },
-];
+function ShortcutsEditor() {
+  const bindings = useKeymapStore((s) => s.bindings);
+  const setBinding = useKeymapStore((s) => s.setBinding);
+  const resetBinding = useKeymapStore((s) => s.resetBinding);
+  const resetAll = useKeymapStore((s) => s.resetAll);
+  const [capturing, setCapturing] = useState<ActionId | null>(null);
+
+  useEffect(() => {
+    if (!capturing) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setCapturing(null);
+        return;
+      }
+      const combo = comboFromEvent(e);
+      if (combo) {
+        setBinding(capturing, combo);
+        setCapturing(null);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [capturing, setBinding]);
+
+  const ids = Object.keys(ACTION_LABELS) as ActionId[];
+  // Detect duplicate combos to warn the user.
+  const counts = new Map<string, number>();
+  ids.forEach((id) => counts.set(bindings[id], (counts.get(bindings[id]) || 0) + 1));
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-xs text-[var(--color-text-muted)]">
+          Click a shortcut, then press the new key combination (Esc to cancel).
+        </p>
+        <button
+          onClick={resetAll}
+          className="flex items-center gap-1 text-[10px] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+        >
+          <RotateCcw size={11} /> Reset all
+        </button>
+      </div>
+      {ids.map((id) => {
+        const combo = bindings[id];
+        const dup = (counts.get(combo) || 0) > 1;
+        return (
+          <div key={id} className="flex items-center justify-between text-xs py-0.5">
+            <span className="text-[var(--color-text-primary)]">{ACTION_LABELS[id]}</span>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setCapturing(id)}
+                className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
+                  capturing === id
+                    ? 'border-[var(--color-accent)] text-[var(--color-accent)] animate-pulse'
+                    : dup
+                    ? 'border-[var(--color-archive)] text-[var(--color-archive)]'
+                    : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
+                } bg-[var(--color-bg-primary)] hover:border-[var(--color-accent)]`}
+                title={dup ? 'Duplicate binding!' : 'Click to rebind'}
+              >
+                {capturing === id ? 'press keys…' : prettyCombo(combo)}
+              </button>
+              <button
+                onClick={() => resetBinding(id)}
+                className="p-0.5 rounded hover:bg-[var(--color-bg-active)] text-[var(--color-text-muted)]"
+                title="Reset to default"
+              >
+                <RotateCcw size={10} />
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

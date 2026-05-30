@@ -236,6 +236,7 @@ export function SettingsDialog() {
 const SHORTCUTS = [
   { key: 'F2', label: 'Refresh' },
   { key: 'F3', label: 'View file' },
+  { key: 'Shift+F3', label: 'Diff two selected files' },
   { key: 'F4', label: 'Edit file' },
   { key: 'F5', label: 'Copy / extract from archive' },
   { key: 'Alt+F5', label: 'Pack selection into archive' },

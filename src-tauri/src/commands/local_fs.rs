@@ -1,5 +1,11 @@
 use crate::models::{DriveInfo, FileEntry};
+use crate::services::diff as diff_service;
 use crate::services::local_fs as fs_service;
+
+#[tauri::command]
+pub fn file_diff(path_a: String, path_b: String) -> Result<diff_service::DiffResult, String> {
+    diff_service::diff_files(&path_a, &path_b)
+}
 
 #[tauri::command]
 pub fn list_local_dir(path: String) -> Result<Vec<FileEntry>, String> {

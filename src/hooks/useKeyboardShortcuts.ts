@@ -255,6 +255,15 @@ export function useKeyboardShortcuts() {
 
         case 'F3':
           e.preventDefault();
+          // Shift+F3 - diff two selected local files.
+          if (e.shiftKey) {
+            const tab = getActiveTab(activeSide);
+            const sel = getSelectedPaths(activeSide);
+            if (tab && !tab.isRemote && !tab.archivePath && sel.length === 2) {
+              openDialog('diff', { pathA: sel[0], pathB: sel[1] });
+            }
+            break;
+          }
           {
             const tab = getActiveTab(activeSide);
             if (tab) {

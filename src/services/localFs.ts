@@ -75,3 +75,16 @@ export async function diskUsage(path: string): Promise<UsageEntry[]> {
 export async function readFileText(path: string, encoding?: string): Promise<string> {
   return invoke<string>('read_file_text', { path, encoding: encoding ?? null });
 }
+
+export interface DiffResult {
+  kind: 'text' | 'binary';
+  diff: string;
+  identical: boolean;
+  leftName: string;
+  rightName: string;
+}
+
+/** Diff two local files (unified text diff, or hexdump diff for binaries). */
+export async function fileDiff(pathA: string, pathB: string): Promise<DiffResult> {
+  return invoke<DiffResult>('file_diff', { pathA, pathB });
+}

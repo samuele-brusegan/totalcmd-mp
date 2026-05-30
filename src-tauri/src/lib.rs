@@ -97,6 +97,7 @@ pub fn run() {
             commands::tags::get_tags,
             commands::tags::set_tags,
             commands::tags::list_tags_in_dir,
+            commands::local_fs::file_diff,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

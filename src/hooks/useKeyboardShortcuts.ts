@@ -25,6 +25,7 @@ export function useKeyboardShortcuts() {
   const openDialog = useUIStore((s) => s.openDialog);
   const activeDialog = useUIStore((s) => s.activeDialog);
   const toggleFullscreen = useUIStore((s) => s.toggleFullscreen);
+  const toggleTree = useUIStore((s) => s.toggleTree);
   const toggleGitPanel = useGitStore((s) => s.togglePanel);
 
   useEffect(() => {
@@ -64,6 +65,13 @@ export function useKeyboardShortcuts() {
           console.error('Undo failed:', err);
           alert(`Undo failed: ${err}`);
         }
+        return;
+      }
+
+      // Ctrl+B - toggle directory tree sidebar
+      if (e.key === 'b' && e.ctrlKey) {
+        e.preventDefault();
+        toggleTree();
         return;
       }
 
@@ -415,6 +423,7 @@ export function useKeyboardShortcuts() {
     refreshPanel,
     openDialog,
     toggleFullscreen,
+    toggleTree,
     toggleGitPanel,
   ]);
 }

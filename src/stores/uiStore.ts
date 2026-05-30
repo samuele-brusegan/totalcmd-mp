@@ -8,12 +8,14 @@ interface UIStore {
   activeDialog: DialogType;
   dialogData: Record<string, unknown>;
   fullscreen: boolean;
+  treeVisible: boolean;
 
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
   openDialog: (dialog: DialogType, data?: Record<string, unknown>) => void;
   closeDialog: () => void;
   toggleFullscreen: () => Promise<void>;
+  toggleTree: () => void;
 }
 
 export const useUIStore = create<UIStore>((set, get) => ({
@@ -21,6 +23,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   activeDialog: null,
   dialogData: {},
   fullscreen: false,
+  treeVisible: false,
 
   setTheme: (theme) => set({ theme }),
   toggleTheme: () =>
@@ -38,4 +41,5 @@ export const useUIStore = create<UIStore>((set, get) => ({
     }
     set({ fullscreen: next });
   },
+  toggleTree: () => set((state) => ({ treeVisible: !state.treeVisible })),
 }));

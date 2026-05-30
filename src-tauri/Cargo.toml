@@ -40,3 +40,6 @@ sha2 = "0.10"
 shell-words = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 trash = "5.2.3"
+zip = "4.2.0"
+tar = "0.4.46"
+flate2 = "1.1.9"

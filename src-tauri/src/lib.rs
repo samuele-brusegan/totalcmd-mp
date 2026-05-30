@@ -89,6 +89,10 @@ pub fn run() {
             commands::editor::editor_finish_remote,
             commands::editor::editor_spawn_external,
             commands::local_fs::write_file_text,
+            commands::archive::archive_is_supported,
+            commands::archive::archive_list,
+            commands::archive::archive_extract,
+            commands::archive::archive_create,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

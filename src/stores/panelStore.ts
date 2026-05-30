@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { PanelState, PanelTab, PanelSide, SortColumn, SortDirection, FileEntry } from '../types';
 import { listLocalDir, getHomeDir } from '../services/localFs';
 import { remoteListDir } from '../services/connections';
+import { archiveList } from '../services/archive';
 import { useBookmarkStore } from './bookmarkStore';
 
 function createDefaultTab(path: string): PanelTab {
@@ -33,6 +34,7 @@ interface PanelStore {
   loadDirectory: (side: PanelSide, path: string) => Promise<void>;
   refreshPanel: (side: PanelSide) => Promise<void>;
   navigateUp: (side: PanelSide) => void;
+  enterArchive: (side: PanelSide, archiveFilePath: string) => void;
   navigateBack: (side: PanelSide) => void;
   navigateForward: (side: PanelSide) => void;
 
@@ -124,12 +126,17 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
 
     try {
       const tab = get().getActiveTab(side);
-      const files = tab?.isRemote && tab.connectionId
-        ? await remoteListDir(tab.connectionId, path)
-        : await listLocalDir(path);
+      let files: FileEntry[];
+      if (tab?.archivePath) {
+        files = await archiveList(tab.archivePath, path);
+      } else if (tab?.isRemote && tab.connectionId) {
+        files = await remoteListDir(tab.connectionId, path);
+      } else {
+        files = await listLocalDir(path);
+      }
 
       // Track recently-visited local directories for the command palette.
-      if (!tab?.isRemote) {
+      if (!tab?.isRemote && !tab?.archivePath) {
         useBookmarkStore.getState().pushHistory(path);
       }
 
@@ -169,7 +176,9 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
       const path = tab.currentPath;
       set((state) => updateTab(state, side, () => ({ loading: true, error: null })));
       try {
-        const files = tab.isRemote && tab.connectionId
+        const files = tab.archivePath
+          ? await archiveList(tab.archivePath, path)
+          : tab.isRemote && tab.connectionId
           ? await remoteListDir(tab.connectionId, path)
           : await listLocalDir(path);
         set((state) => {
@@ -193,10 +202,43 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
   navigateUp: (side) => {
     const tab = get().getActiveTab(side);
     if (!tab) return;
+
+    // Inside an archive: go up within it, or exit to the archive's folder.
+    if (tab.archivePath) {
+      const inner = tab.currentPath.replace(/\/+$/, '');
+      if (inner === '') {
+        // Exit the archive back to its containing directory on disk.
+        const archiveDir = tab.archivePath.replace(/\/[^/]+\/?$/, '') || '/';
+        set((state) =>
+          updateTab(state, side, () => ({ archivePath: undefined, currentPath: archiveDir }))
+        );
+        get().loadDirectory(side, archiveDir);
+      } else {
+        const parentInner = inner.includes('/')
+          ? inner.replace(/\/[^/]+$/, '')
+          : '';
+        get().loadDirectory(side, parentInner);
+      }
+      return;
+    }
+
     const parent = tab.currentPath.replace(/\/[^/]+\/?$/, '') || '/';
     if (parent !== tab.currentPath) {
       get().loadDirectory(side, parent);
     }
+  },
+
+  enterArchive: (side, archiveFilePath) => {
+    set((state) =>
+      updateTab(state, side, (t) => ({
+        archivePath: archiveFilePath,
+        currentPath: '',
+        label: archiveFilePath.split('/').pop() || 'archive',
+        history: [...t.history.slice(0, t.historyIndex + 1), ''],
+        historyIndex: t.historyIndex + 1,
+      }))
+    );
+    get().loadDirectory(side, '');
   },
 
   navigateBack: (side) => {

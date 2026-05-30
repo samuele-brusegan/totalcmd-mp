@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod connection_manager;
 pub mod ftp;
 pub mod local_fs;

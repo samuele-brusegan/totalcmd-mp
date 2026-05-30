@@ -191,6 +191,27 @@ export function useKeyboardShortcuts() {
         return;
       }
 
+      // Alt+F5 - pack selected items into an archive (placed in the other panel)
+      if (e.key === 'F5' && e.altKey) {
+        e.preventDefault();
+        const sourceTab = getActiveTab(activeSide);
+        const otherSide = getOtherSide();
+        const destTab = getActiveTab(otherSide);
+        const sources = getSelectedPaths(activeSide);
+        if (
+          sources.length > 0 &&
+          sourceTab &&
+          !sourceTab.isRemote &&
+          !sourceTab.archivePath &&
+          destTab &&
+          !destTab.isRemote &&
+          !destTab.archivePath
+        ) {
+          openDialog('pack', { sources, destDir: destTab.currentPath, destSide: otherSide });
+        }
+        return;
+      }
+
       // Function keys
       switch (e.key) {
         case 'F1':
@@ -270,6 +291,13 @@ export function useKeyboardShortcuts() {
             const destTab = getActiveTab(otherSide);
             if (sources.length > 0 && sourceTab && destTab) {
               try {
+                // Extract from an archive into the (local) destination panel.
+                if (sourceTab.archivePath && !destTab.isRemote && !destTab.archivePath) {
+                  const { archiveExtract } = await import('../services/archive');
+                  await archiveExtract(sourceTab.archivePath, sources, destTab.currentPath);
+                  await refreshPanel(otherSide);
+                  break;
+                }
                 const allowRename = !sourceTab.isRemote && !destTab.isRemote;
                 await copyOrMove(
                   {

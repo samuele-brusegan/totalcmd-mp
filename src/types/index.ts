@@ -62,4 +62,8 @@ export interface PanelTab {
   error: string | null;
   connectionId?: string;
   isRemote?: boolean;
+  /** When set, this tab is browsing the contents of an archive file on disk.
+   *  `currentPath` then holds the internal path within the archive
+   *  (empty string = archive root). */
+  archivePath?: string;
 }

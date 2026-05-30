@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod connections;
 pub mod editor;
 pub mod git;

@@ -4,6 +4,7 @@ import { usePanelStore } from '../../stores/panelStore';
 import { formatFileSize, formatDate, getFileTypeClass } from '../../utils/formatters';
 import { copyOrMove } from '../../services/transfer';
 import { promptConflicts } from '../../services/conflictPrompt';
+import { isSupportedArchiveName } from '../../services/archive';
 import type { PanelSide, FileEntry } from '../../types';
 
 interface FileListProps {
@@ -29,6 +30,7 @@ export function FileList({ side }: FileListProps) {
   const toggleFileSelection = usePanelStore((s) => s.toggleFileSelection);
   const loadDirectory = usePanelStore((s) => s.loadDirectory);
   const navigateUp = usePanelStore((s) => s.navigateUp);
+  const enterArchive = usePanelStore((s) => s.enterArchive);
 
   const refreshPanel = usePanelStore((s) => s.refreshPanel);
   const listRef = useRef<HTMLDivElement>(null);
@@ -60,16 +62,24 @@ export function FileList({ side }: FileListProps) {
     [side, isActive, setActiveSide, setCursorIndex, toggleFileSelection, filteredFiles]
   );
 
+  const activate = useCallback(
+    (file: FileEntry) => {
+      if (file.isDirectory) {
+        loadDirectory(side, file.path);
+      } else if (!tab?.isRemote && !tab?.archivePath && isSupportedArchiveName(file.name)) {
+        // Enter the archive as a virtual directory.
+        enterArchive(side, file.path);
+      }
+    },
+    [side, tab, loadDirectory, enterArchive]
+  );
+
   const handleItemDoubleClick = useCallback(
     (index: number) => {
       const file = filteredFiles[index];
-      if (!file) return;
-
-      if (file.isDirectory) {
-        loadDirectory(side, file.path);
-      }
+      if (file) activate(file);
     },
-    [side, filteredFiles, loadDirectory]
+    [filteredFiles, activate]
   );
 
   const handleKeyDown = useCallback(
@@ -107,9 +117,7 @@ export function FileList({ side }: FileListProps) {
             break;
           }
           const file = filteredFiles[tab.cursorIndex];
-          if (file?.isDirectory) {
-            loadDirectory(side, file.path);
-          }
+          if (file) activate(file);
           break;
         }
         case 'Backspace':
@@ -196,7 +204,7 @@ export function FileList({ side }: FileListProps) {
         }
       }
     },
-    [tab, isActive, side, filteredFiles, setCursorIndex, loadDirectory, navigateUp, toggleFileSelection]
+    [tab, isActive, side, filteredFiles, setCursorIndex, navigateUp, toggleFileSelection, activate]
   );
 
   useEffect(() => {

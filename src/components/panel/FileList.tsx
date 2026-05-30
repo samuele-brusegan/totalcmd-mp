@@ -212,6 +212,8 @@ export function FileList({ side }: FileListProps) {
           setCursorIndex(side, Math.max(tab.cursorIndex - 20, -1));
           break;
         case 'Enter': {
+          // Let Alt+Enter (properties) bubble to the global handler.
+          if (e.altKey) break;
           if (tab.cursorIndex === -1) {
             navigateUp(side);
             break;

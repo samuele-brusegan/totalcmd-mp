@@ -251,6 +251,14 @@ export function useKeyboardShortcuts() {
         case 'mkdir':
           openDialog('mkdir');
           break;
+        case 'properties': {
+          const tab = getActiveTab(activeSide);
+          const file = tab?.files[tab.cursorIndex];
+          if (tab && file && !tab.isRemote && !tab.archivePath) {
+            openDialog('properties', { path: file.path });
+          }
+          break;
+        }
         case 'deleteItems': {
           const sources = getSelectedPaths(activeSide);
           const tab = getActiveTab(activeSide);

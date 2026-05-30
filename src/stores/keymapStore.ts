@@ -35,7 +35,8 @@ export type ActionId =
   | 'move'
   | 'rename'
   | 'mkdir'
-  | 'deleteItems';
+  | 'deleteItems'
+  | 'properties';
 
 /** Default key combo for each action (see `comboFromEvent`). */
 export const DEFAULT_BINDINGS: Record<ActionId, string> = {
@@ -72,6 +73,7 @@ export const DEFAULT_BINDINGS: Record<ActionId, string> = {
   rename: 'Shift+F6',
   mkdir: 'F7',
   deleteItems: 'F8',
+  properties: 'Alt+Enter',
 };
 
 /** Human-readable labels for the shortcut editor. */
@@ -109,6 +111,7 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   rename: 'Rename',
   mkdir: 'Create directory',
   deleteItems: 'Delete / trash',
+  properties: 'File properties',
 };
 
 interface KeymapStore {

@@ -88,3 +88,28 @@ export interface DiffResult {
 export async function fileDiff(pathA: string, pathB: string): Promise<DiffResult> {
   return invoke<DiffResult>('file_diff', { pathA, pathB });
 }
+
+export interface FileProperties {
+  name: string;
+  path: string;
+  isDir: boolean;
+  isSymlink: boolean;
+  size: number;
+  modified: string | null;
+  created: string | null;
+  accessed: string | null;
+  permissions: string | null;
+  modeOctal: string | null;
+  owner: string | null;
+  group: string | null;
+  xattrs: { key: string; value: string }[];
+}
+
+export async function fileProperties(path: string): Promise<FileProperties> {
+  return invoke<FileProperties>('file_properties', { path });
+}
+
+/** Compute a file hash on demand ('sha256' | 'md5'). */
+export async function fileHash(path: string, algo: 'sha256' | 'md5'): Promise<string> {
+  return invoke<string>('file_hash', { path, algo });
+}

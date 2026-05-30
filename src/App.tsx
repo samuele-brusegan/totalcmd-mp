@@ -26,6 +26,7 @@ import { PackDialog } from './components/dialogs/PackDialog';
 import { DiskUsageDialog } from './components/dialogs/DiskUsageDialog';
 import { TagDialog } from './components/dialogs/TagDialog';
 import { DiffDialog } from './components/dialogs/DiffDialog';
+import { PropertiesDialog } from './components/dialogs/PropertiesDialog';
 import { TransferProgress } from './components/transfer/TransferProgress';
 import { GitPanel } from './components/git/GitPanel';
 import { usePanelStore } from './stores/panelStore';
@@ -79,6 +80,8 @@ function DialogManager() {
       return <TagDialog />;
     case 'diff':
       return <DiffDialog />;
+    case 'properties':
+      return <PropertiesDialog />;
     default:
       return null;
   }

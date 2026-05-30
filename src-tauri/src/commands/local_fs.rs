@@ -8,6 +8,22 @@ pub fn file_diff(path_a: String, path_b: String) -> Result<diff_service::DiffRes
 }
 
 #[tauri::command]
+pub fn file_properties(
+    path: String,
+) -> Result<crate::services::properties::FileProperties, String> {
+    crate::services::properties::file_properties(&path)
+}
+
+#[tauri::command]
+pub async fn file_hash(path: String, algo: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::services::properties::file_hash(&path, &algo)
+    })
+    .await
+    .map_err(|e| format!("hash task failed: {}", e))?
+}
+
+#[tauri::command]
 pub fn list_local_dir(path: String) -> Result<Vec<FileEntry>, String> {
     fs_service::list_directory(&path)
 }

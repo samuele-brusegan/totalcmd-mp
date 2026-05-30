@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { X, Plus, Trash2, Plug, TestTube2, ShieldAlert, FileSearch, Pin, PinOff } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
 import { useConnectionStore } from '../../stores/connectionStore';
@@ -215,10 +215,37 @@ export function ConnectionManagerDialog() {
     }
   };
 
-  const handleListKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      // Don't intercept while a deletion confirm is open
-      if (confirmDelete) return;
+  // Keyboard shortcuts are handled at the window level (while the dialog is
+  // mounted) so they work regardless of which element currently has focus —
+  // relying on focus of the list div alone was fragile. Typing inside the edit
+  // form's inputs is left untouched.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      // Escape: dismiss the deepest layer first (confirm → edit form → dialog).
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (confirmDelete) setConfirmDelete(null);
+        else if (editing) setEditing(null);
+        else closeDialog();
+        return;
+      }
+
+      // While confirming a delete, Enter confirms, everything else is ignored.
+      if (confirmDelete) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleDelete(confirmDelete.id);
+          setConfirmDelete(null);
+        }
+        return;
+      }
+
+      // When the edit form is open (or focus is in any field), don't hijack keys.
+      if (editing || typing) return;
 
       switch (e.key) {
         case 'ArrowDown':
@@ -264,15 +291,9 @@ export function ConnectionManagerDialog() {
           return;
         }
         default:
-          // Letter quick-jump: press a printable char to jump to first
+          // Letter quick-jump: press a printable char to jump to the first
           // connection whose name starts with it.
-          if (
-            e.key.length === 1 &&
-            !e.ctrlKey &&
-            !e.altKey &&
-            !e.metaKey &&
-            /[\w]/i.test(e.key)
-          ) {
+          if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && /[\w]/i.test(e.key)) {
             const ch = e.key.toLowerCase();
             const idx = connections.findIndex((c) =>
               (c.name || c.host).toLowerCase().startsWith(ch)
@@ -283,12 +304,14 @@ export function ConnectionManagerDialog() {
             }
           }
       }
-    },
-    // handleConnect, handleEdit, handleNew are inline closures recreated each
-    // render; including them would just churn the callback.
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // handleConnect/handleEdit/handleNew/handleDelete are recreated each render
+    // but only close over stable setters/store fns; rebinding on every render
+    // would just churn, so we intentionally keep a narrow dependency list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [confirmDelete, connections, selectedIndex]
-  );
+  }, [confirmDelete, editing, connections, selectedIndex]);
 
   const handleUnpinCert = async () => {
     if (!editing) return;
@@ -336,7 +359,6 @@ export function ConnectionManagerDialog() {
           <div
             ref={listRef}
             tabIndex={0}
-            onKeyDown={handleListKeyDown}
             className="flex-1 overflow-y-auto p-1 outline-none focus:ring-1 focus:ring-[var(--color-accent)]/30 focus:ring-inset"
           >
             {connections.map((conn, i) => {

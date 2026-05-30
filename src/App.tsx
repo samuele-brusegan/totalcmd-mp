@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { Panel as ResizablePanel, Group as PanelGroup, Separator as PanelResizeHandle } from 'react-resizable-panels';
-import { TitleBar } from './components/layout/TitleBar';
 import { MenuBar } from './components/layout/MenuBar';
 import { Toolbar } from './components/layout/Toolbar';
 import { FunctionKeyBar } from './components/layout/FunctionKeyBar';
@@ -92,7 +91,6 @@ export default function App() {
   const activeSide = usePanelStore((s) => s.activeSide);
   const leftTab = usePanelStore((s) => s.left.tabs[s.left.activeTabIndex]);
   const rightTab = usePanelStore((s) => s.right.tabs[s.right.activeTabIndex]);
-  const fullscreen = useUIStore((s) => s.fullscreen);
   const gitPanelOpen = useGitStore((s) => s.panelOpen);
   const setGitCwd = useGitStore((s) => s.setCwd);
 
@@ -118,7 +116,6 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden">
-      {!fullscreen && <TitleBar />}
       <MenuBar />
       <Toolbar />
 

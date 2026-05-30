@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { PanelState, PanelTab, PanelSide, SortColumn, SortDirection, FileEntry } from '../types';
 import { listLocalDir, getHomeDir } from '../services/localFs';
 import { remoteListDir } from '../services/connections';
+import { useBookmarkStore } from './bookmarkStore';
 
 function createDefaultTab(path: string): PanelTab {
   return {
@@ -126,6 +127,11 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
       const files = tab?.isRemote && tab.connectionId
         ? await remoteListDir(tab.connectionId, path)
         : await listLocalDir(path);
+
+      // Track recently-visited local directories for the command palette.
+      if (!tab?.isRemote) {
+        useBookmarkStore.getState().pushHistory(path);
+      }
 
       set((state) => {
         const panel = state[side];

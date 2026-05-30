@@ -7,6 +7,7 @@ import { copyOrMove } from '../services/transfer';
 import { promptConflicts } from '../services/conflictPrompt';
 import { useUndoStore } from '../stores/undoStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useBookmarkStore } from '../stores/bookmarkStore';
 
 export function useKeyboardShortcuts() {
   const toggleActiveSide = usePanelStore((s) => s.toggleActiveSide);
@@ -62,6 +63,48 @@ export function useKeyboardShortcuts() {
         } catch (err) {
           console.error('Undo failed:', err);
           alert(`Undo failed: ${err}`);
+        }
+        return;
+      }
+
+      // Ctrl+K - command palette (bookmarks + history fuzzy jump)
+      if (e.key === 'k' && e.ctrlKey) {
+        e.preventDefault();
+        openDialog('command-palette');
+        return;
+      }
+
+      // Ctrl+D - bookmark / unbookmark current directory
+      if (e.key === 'd' && e.ctrlKey) {
+        e.preventDefault();
+        const tab = getActiveTab(activeSide);
+        if (tab && !tab.isRemote) {
+          useBookmarkStore.getState().toggleBookmark(tab.currentPath);
+        }
+        return;
+      }
+
+      // Alt+Left / Alt+Right - navigate history back / forward
+      if (e.key === 'ArrowLeft' && e.altKey) {
+        e.preventDefault();
+        usePanelStore.getState().navigateBack(activeSide);
+        return;
+      }
+      if (e.key === 'ArrowRight' && e.altKey) {
+        e.preventDefault();
+        usePanelStore.getState().navigateForward(activeSide);
+        return;
+      }
+
+      // Ctrl+1…0 - jump to bookmark slot 1…10
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        const slot = e.key === '0' ? 9 : parseInt(e.key, 10) - 1;
+        const bm = useBookmarkStore.getState().bookmarks[slot];
+        if (bm) {
+          const tab = getActiveTab(activeSide);
+          if (tab?.isRemote) addTab(activeSide, bm.path);
+          loadDirectory(activeSide, bm.path);
         }
         return;
       }

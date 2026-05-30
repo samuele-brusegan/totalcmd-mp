@@ -413,6 +413,7 @@ fn local_collect_for_upload(
 #[derive(Clone)]
 struct SharedProgress {
     inner: std::sync::Arc<Mutex<TransferProgress>>,
+    last_emit: std::sync::Arc<Mutex<std::time::Instant>>,
     app: AppHandle,
 }
 
@@ -420,6 +421,7 @@ impl SharedProgress {
     fn new(app: AppHandle, p: TransferProgress) -> Self {
         Self {
             inner: std::sync::Arc::new(Mutex::new(p)),
+            last_emit: std::sync::Arc::new(Mutex::new(std::time::Instant::now())),
             app,
         }
     }
@@ -433,6 +435,27 @@ impl SharedProgress {
         p.current_file = name.to_string();
         p.file_total = total;
         p.file_bytes = 0;
+        emit(&self.app, &p);
+    }
+
+    /// Add bytes transferred for the current file, emitting at most ~12×/sec to
+    /// avoid flooding the frontend with events on fast links.
+    fn add_file_bytes(&self, delta: u64) {
+        let mut p = self.inner.lock().unwrap();
+        p.file_bytes += delta;
+        p.bytes_done += delta;
+        let mut last = self.last_emit.lock().unwrap();
+        if last.elapsed() >= std::time::Duration::from_millis(80) {
+            *last = std::time::Instant::now();
+            emit(&self.app, &p);
+        }
+    }
+
+    /// Mark the current file complete. Use when bytes were already counted via
+    /// `add_file_bytes` (streaming path).
+    fn complete_file(&self) {
+        let mut p = self.inner.lock().unwrap();
+        p.items_done += 1;
         emit(&self.app, &p);
     }
 
@@ -492,8 +515,9 @@ fn worker_download_ftp(
             continue;
         }
         progress.start_file(&work.source, work.size);
-        match client.download_file(&work.source, &work.target) {
-            Ok(n) => progress.finish_file(n),
+        let mut on_bytes = |d: u64| progress.add_file_bytes(d);
+        match client.download_file_progress(&work.source, &work.target, &mut on_bytes) {
+            Ok(_) => progress.complete_file(),
             Err(e) => {
                 *error_slot.lock().unwrap() = Some(format!("{}: {}", work.source, e));
                 ctl.cancelled.store(true, Ordering::SeqCst);
@@ -533,8 +557,9 @@ fn worker_upload_ftp(
             continue;
         }
         progress.start_file(&work.source, work.size);
-        match client.upload_file(&work.source, &work.target) {
-            Ok(n) => progress.finish_file(n),
+        let mut on_bytes = |d: u64| progress.add_file_bytes(d);
+        match client.upload_file_progress(&work.source, &work.target, &mut on_bytes) {
+            Ok(_) => progress.complete_file(),
             Err(e) => {
                 *error_slot.lock().unwrap() = Some(format!("{}: {}", work.source, e));
                 ctl.cancelled.store(true, Ordering::SeqCst);
@@ -574,8 +599,9 @@ fn worker_download_sftp(
             continue;
         }
         progress.start_file(&work.source, work.size);
-        match client.download_file(&work.source, &work.target) {
-            Ok(n) => progress.finish_file(n),
+        let mut on_bytes = |d: u64| progress.add_file_bytes(d);
+        match client.download_file_progress(&work.source, &work.target, &mut on_bytes) {
+            Ok(_) => progress.complete_file(),
             Err(e) => {
                 *error_slot.lock().unwrap() = Some(format!("{}: {}", work.source, e));
                 ctl.cancelled.store(true, Ordering::SeqCst);
@@ -615,8 +641,9 @@ fn worker_upload_sftp(
             continue;
         }
         progress.start_file(&work.source, work.size);
-        match client.upload_file(&work.source, &work.target) {
-            Ok(n) => progress.finish_file(n),
+        let mut on_bytes = |d: u64| progress.add_file_bytes(d);
+        match client.upload_file_progress(&work.source, &work.target, &mut on_bytes) {
+            Ok(_) => progress.complete_file(),
             Err(e) => {
                 *error_slot.lock().unwrap() = Some(format!("{}: {}", work.source, e));
                 ctl.cancelled.store(true, Ordering::SeqCst);

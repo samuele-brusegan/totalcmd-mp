@@ -1,4 +1,5 @@
 use crate::models::{Connection, FileEntry};
+use std::io::{Read, Write};
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::path::Path;
 use std::time::Duration;
@@ -253,6 +254,80 @@ impl FtpClient {
         });
 
         Ok(size)
+    }
+
+    /// Download streaming to a local file, invoking `on_bytes(delta)` for each
+    /// chunk so callers can report fine-grained byte progress.
+    pub fn download_file_progress(
+        &mut self,
+        remote_path: &str,
+        local_path: &str,
+        on_bytes: &mut dyn FnMut(u64),
+    ) -> Result<u64, String> {
+        if let Some(parent) = Path::new(local_path).parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create local dir: {}", e))?;
+        }
+        let mut out = std::fs::File::create(local_path)
+            .map_err(|e| format!("Failed to create local file: {}", e))?;
+        let mut total: u64 = 0;
+
+        with_stream!(self, s, {
+            let mut stream = s
+                .retr_as_stream(remote_path)
+                .map_err(|e| format!("FTP retr failed: {}", e))?;
+            let mut buf = vec![0u8; 65536];
+            loop {
+                let n = stream
+                    .read(&mut buf)
+                    .map_err(|e| format!("FTP read error: {}", e))?;
+                if n == 0 {
+                    break;
+                }
+                out.write_all(&buf[..n])
+                    .map_err(|e| format!("Write error: {}", e))?;
+                total += n as u64;
+                on_bytes(n as u64);
+            }
+            s.finalize_retr_stream(stream)
+                .map_err(|e| format!("FTP finalize failed: {}", e))?;
+        });
+        Ok(total)
+    }
+
+    /// Upload streaming from a local file with per-chunk progress.
+    pub fn upload_file_progress(
+        &mut self,
+        local_path: &str,
+        remote_path: &str,
+        on_bytes: &mut dyn FnMut(u64),
+    ) -> Result<u64, String> {
+        let mut input = std::fs::File::open(local_path)
+            .map_err(|e| format!("Failed to open local file: {}", e))?;
+        let mut total: u64 = 0;
+
+        with_stream!(self, s, {
+            let mut stream = s
+                .put_with_stream(remote_path)
+                .map_err(|e| format!("FTP stor failed: {}", e))?;
+            let mut buf = vec![0u8; 65536];
+            loop {
+                let n = input
+                    .read(&mut buf)
+                    .map_err(|e| format!("Local read error: {}", e))?;
+                if n == 0 {
+                    break;
+                }
+                stream
+                    .write_all(&buf[..n])
+                    .map_err(|e| format!("FTP write error: {}", e))?;
+                total += n as u64;
+                on_bytes(n as u64);
+            }
+            s.finalize_put_stream(stream)
+                .map_err(|e| format!("FTP finalize failed: {}", e))?;
+        });
+        Ok(total)
     }
 
     /// Remote file size in bytes, or None if it can't be determined.

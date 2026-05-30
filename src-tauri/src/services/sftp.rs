@@ -192,6 +192,63 @@ impl SftpClient {
         Ok(size)
     }
 
+    /// Download with per-chunk byte progress via `on_bytes(delta)`.
+    pub fn download_file_progress(
+        &self,
+        remote_path: &str,
+        local_path: &str,
+        on_bytes: &mut dyn FnMut(u64),
+    ) -> Result<u64, String> {
+        let sftp = self.session.sftp().map_err(|e| format!("SFTP subsystem failed: {}", e))?;
+        let mut remote_file = sftp
+            .open(Path::new(remote_path))
+            .map_err(|e| format!("SFTP open failed: {}", e))?;
+        if let Some(parent) = Path::new(local_path).parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create local dir: {}", e))?;
+        }
+        let mut file = std::fs::File::create(local_path)
+            .map_err(|e| format!("Failed to create local file: {}", e))?;
+        let mut total: u64 = 0;
+        let mut buf = vec![0u8; 65536];
+        loop {
+            let n = remote_file.read(&mut buf).map_err(|e| format!("SFTP read error: {}", e))?;
+            if n == 0 {
+                break;
+            }
+            file.write_all(&buf[..n]).map_err(|e| format!("Write error: {}", e))?;
+            total += n as u64;
+            on_bytes(n as u64);
+        }
+        Ok(total)
+    }
+
+    /// Upload with per-chunk byte progress via `on_bytes(delta)`.
+    pub fn upload_file_progress(
+        &self,
+        local_path: &str,
+        remote_path: &str,
+        on_bytes: &mut dyn FnMut(u64),
+    ) -> Result<u64, String> {
+        let sftp = self.session.sftp().map_err(|e| format!("SFTP subsystem failed: {}", e))?;
+        let mut local_file = std::fs::File::open(local_path)
+            .map_err(|e| format!("Failed to open local file: {}", e))?;
+        let mut remote_file = sftp
+            .create(Path::new(remote_path))
+            .map_err(|e| format!("SFTP create failed: {}", e))?;
+        let mut total: u64 = 0;
+        let mut buf = vec![0u8; 65536];
+        loop {
+            let n = local_file.read(&mut buf).map_err(|e| format!("Local read error: {}", e))?;
+            if n == 0 {
+                break;
+            }
+            remote_file.write_all(&buf[..n]).map_err(|e| format!("SFTP write error: {}", e))?;
+            total += n as u64;
+            on_bytes(n as u64);
+        }
+        Ok(total)
+    }
+
     /// Remote file size in bytes, or None if it can't be determined.
     pub fn size(&self, path: &str) -> Option<u64> {
         let sftp = self.session.sftp().ok()?;

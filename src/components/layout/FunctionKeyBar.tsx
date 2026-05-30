@@ -1,6 +1,7 @@
 import { usePanelStore } from '../../stores/panelStore';
 import { useUIStore } from '../../stores/uiStore';
 import { copyItems, moveItems, deleteItems } from '../../services/localFs';
+import { useT } from '../../i18n';
 
 interface FnKey {
   key: string;
@@ -15,6 +16,7 @@ export function FunctionKeyBar() {
   const getActiveTab = usePanelStore((s) => s.getActiveTab);
   const refreshPanel = usePanelStore((s) => s.refreshPanel);
   const openDialog = useUIStore((s) => s.openDialog);
+  const t = useT();
 
   const handleCopy = async () => {
     const sources = getSelectedPaths(activeSide);
@@ -74,12 +76,12 @@ export function FunctionKeyBar() {
   };
 
   const fnKeys: FnKey[] = [
-    { key: 'F3', label: 'View', action: handleView },
-    { key: 'F4', label: 'Edit', action: handleView },
-    { key: 'F5', label: 'Copy', action: handleCopy },
-    { key: 'F6', label: 'Move', action: handleMove },
-    { key: 'F7', label: 'MkDir', action: () => openDialog('mkdir') },
-    { key: 'F8', label: 'Delete', action: handleDelete },
+    { key: 'F3', label: t('fn.view'), action: handleView },
+    { key: 'F4', label: t('fn.edit'), action: handleView },
+    { key: 'F5', label: t('fn.copy'), action: handleCopy },
+    { key: 'F6', label: t('fn.move'), action: handleMove },
+    { key: 'F7', label: t('fn.mkdir'), action: () => openDialog('mkdir') },
+    { key: 'F8', label: t('fn.delete'), action: handleDelete },
   ];
 
   return (

@@ -9,19 +9,23 @@ import {
   ACTION_LABELS,
   type ActionId,
 } from '../../stores/keymapStore';
+import { useT, useI18nStore, type Lang } from '../../i18n';
 
 type SettingsTab = 'general' | 'appearance' | 'editor' | 'shortcuts';
 
 export function SettingsDialog() {
   const closeDialog = useUIStore((s) => s.closeDialog);
   const settings = useSettingsStore();
+  const t = useT();
+  const lang = useI18nStore((s) => s.lang);
+  const setLang = useI18nStore((s) => s.setLang);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
 
   const tabs: { id: SettingsTab; label: string; icon: typeof Monitor }[] = [
-    { id: 'general', label: 'General', icon: Monitor },
-    { id: 'appearance', label: 'Appearance', icon: Palette },
-    { id: 'editor', label: 'Editor', icon: FileEdit },
-    { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
+    { id: 'general', label: t('settings.general'), icon: Monitor },
+    { id: 'appearance', label: t('settings.appearance'), icon: Palette },
+    { id: 'editor', label: t('settings.editor'), icon: FileEdit },
+    { id: 'shortcuts', label: t('settings.shortcuts'), icon: Keyboard },
   ];
 
   return (
@@ -31,7 +35,7 @@ export function SettingsDialog() {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between p-3 border-b border-[var(--color-border)]">
-          <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">Settings</h3>
+          <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">{t('settings.title')}</h3>
           <button onClick={closeDialog} className="p-1 hover:bg-[var(--color-bg-hover)] rounded">
             <X size={14} />
           </button>
@@ -143,6 +147,17 @@ export function SettingsDialog() {
 
             {activeTab === 'appearance' && (
               <div className="space-y-4">
+                <label className="block text-xs text-[var(--color-text-primary)]">
+                  <span className="block mb-1">{t('settings.language')}</span>
+                  <select
+                    value={lang}
+                    onChange={(e) => setLang(e.target.value as Lang)}
+                    className="w-full bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] px-2 py-1.5 rounded border border-[var(--color-border)]"
+                  >
+                    <option value="en">English</option>
+                    <option value="it">Italiano</option>
+                  </select>
+                </label>
                 <label className="block text-xs text-[var(--color-text-primary)]">
                   <span className="block mb-1">Theme</span>
                   <select

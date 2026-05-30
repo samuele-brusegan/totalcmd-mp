@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Minus, Square, Copy, X } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
+import { useSettingsStore } from '../../stores/settingsStore';
 
 type ButtonId = 'minimize' | 'maximize' | 'close';
 
@@ -19,6 +20,12 @@ const FALLBACK_LAYOUT: ButtonLayout = {
 export function TitleBar() {
   const [maximized, setMaximized] = useState(false);
   const [layout, setLayout] = useState<ButtonLayout>(FALLBACK_LAYOUT);
+  const controlStyle = useSettingsStore((s) => s.windowControlStyle);
+
+  // The OS provides the button *position*; the user can override the visual
+  // *style* (e.g. macOS traffic lights even on a themed GNOME).
+  const isMac =
+    controlStyle === 'macos' || (controlStyle === 'auto' && layout.style === 'macos');
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -60,7 +67,7 @@ export function TitleBar() {
 
   const buttons: Record<ButtonId, React.ReactNode> = {
     minimize:
-      layout.style === 'macos' ? (
+      isMac ? (
         <TrafficLight key="minimize" color="yellow" onClick={() => withWindow((w) => w.minimize())} title="Minimize" />
       ) : (
         <button
@@ -73,7 +80,7 @@ export function TitleBar() {
         </button>
       ),
     maximize:
-      layout.style === 'macos' ? (
+      isMac ? (
         <TrafficLight
           key="maximize"
           color="green"
@@ -91,7 +98,7 @@ export function TitleBar() {
         </button>
       ),
     close:
-      layout.style === 'macos' ? (
+      isMac ? (
         <TrafficLight
           key="close"
           color="red"
@@ -109,8 +116,6 @@ export function TitleBar() {
         </button>
       ),
   };
-
-  const isMac = layout.style === 'macos';
 
   return (
     <div

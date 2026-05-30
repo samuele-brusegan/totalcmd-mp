@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 type EditorMode = 'internal' | 'external';
+type WindowControlStyle = 'auto' | 'macos' | 'windows';
 
 interface SettingsStore {
   showHidden: boolean;
@@ -15,6 +16,7 @@ interface SettingsStore {
   editorMode: EditorMode;
   externalEditorCommand: string;
   ftpParallelTransfers: number;
+  windowControlStyle: WindowControlStyle;
 
   setShowHidden: (v: boolean) => void;
   setConfirmDelete: (v: boolean) => void;
@@ -27,6 +29,7 @@ interface SettingsStore {
   setEditorMode: (v: EditorMode) => void;
   setExternalEditorCommand: (v: string) => void;
   setFtpParallelTransfers: (v: number) => void;
+  setWindowControlStyle: (v: WindowControlStyle) => void;
 }
 
 function defaultExternalEditor(): string {
@@ -51,6 +54,7 @@ export const useSettingsStore = create<SettingsStore>()(
       editorMode: 'internal',
       externalEditorCommand: defaultExternalEditor(),
       ftpParallelTransfers: 4,
+      windowControlStyle: 'auto',
 
       setShowHidden: (v) => set({ showHidden: v }),
       setConfirmDelete: (v) => set({ confirmDelete: v }),
@@ -64,6 +68,7 @@ export const useSettingsStore = create<SettingsStore>()(
       setExternalEditorCommand: (v) => set({ externalEditorCommand: v }),
       setFtpParallelTransfers: (v) =>
         set({ ftpParallelTransfers: Math.min(16, Math.max(1, Math.round(v))) }),
+      setWindowControlStyle: (v) => set({ windowControlStyle: v }),
     }),
     { name: 'totalcmd-settings' }
   )

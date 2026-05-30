@@ -170,6 +170,23 @@ export function SettingsDialog() {
                   </select>
                 </label>
                 <label className="block text-xs text-[var(--color-text-primary)]">
+                  <span className="block mb-1">Window controls style</span>
+                  <select
+                    value={settings.windowControlStyle}
+                    onChange={(e) =>
+                      settings.setWindowControlStyle(e.target.value as 'auto' | 'macos' | 'windows')
+                    }
+                    className="w-full bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] px-2 py-1.5 rounded border border-[var(--color-border)]"
+                  >
+                    <option value="auto">Auto (follow desktop)</option>
+                    <option value="macos">macOS traffic lights</option>
+                    <option value="windows">Windows/Linux icons</option>
+                  </select>
+                  <span className="block mt-1 text-[10px] text-[var(--color-text-muted)] leading-snug">
+                    Button position always follows your desktop; this only changes the icon style.
+                  </span>
+                </label>
+                <label className="block text-xs text-[var(--color-text-primary)]">
                   <span className="block mb-1">Font size</span>
                   <select
                     value={settings.fontSize}

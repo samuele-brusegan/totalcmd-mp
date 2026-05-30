@@ -7,6 +7,8 @@ import { promptConflicts } from '../../services/conflictPrompt';
 import { isSupportedArchiveName } from '../../services/archive';
 import { tagColor } from '../../services/tags';
 import { usePluginStore } from '../../stores/pluginStore';
+import { useUIStore } from '../../stores/uiStore';
+import { ContextMenu, type MenuItem } from './ContextMenu';
 import type { PanelSide, FileEntry } from '../../types';
 
 function safeRender(fn: (f: FileEntry) => string, file: FileEntry): string {
@@ -41,12 +43,17 @@ export function FileList({ side }: FileListProps) {
   const loadDirectory = usePanelStore((s) => s.loadDirectory);
   const navigateUp = usePanelStore((s) => s.navigateUp);
   const enterArchive = usePanelStore((s) => s.enterArchive);
+  const getOtherSide = usePanelStore((s) => s.getOtherSide);
+  const getActiveTab = usePanelStore((s) => s.getActiveTab);
+  const getSelectedPaths = usePanelStore((s) => s.getSelectedPaths);
   const pluginColumns = usePluginStore((s) => s.columns);
+  const openDialog = useUIStore((s) => s.openDialog);
 
   const refreshPanel = usePanelStore((s) => s.refreshPanel);
   const listRef = useRef<HTMLDivElement>(null);
   const isActive = activeSide === side;
   const [dragOver, setDragOver] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; file: FileEntry } | null>(null);
   const quickSearchRef = useRef<{ buffer: string; timer: ReturnType<typeof setTimeout> | null }>({
     buffer: '',
     timer: null,
@@ -100,6 +107,80 @@ export function FileList({ side }: FileListProps) {
     },
     [filteredFiles, activate]
   );
+
+  const handleContextMenu = useCallback(
+    (index: number, e: React.MouseEvent) => {
+      e.preventDefault();
+      const file = filteredFiles[index];
+      if (!file) return;
+      if (!isActive) setActiveSide(side);
+      setCursorIndex(side, index);
+      setMenu({ x: e.clientX, y: e.clientY, file });
+    },
+    [filteredFiles, isActive, setActiveSide, setCursorIndex, side]
+  );
+
+  const menuItems = useMemo<MenuItem[]>(() => {
+    if (!menu || !tab) return [];
+    const file = menu.file;
+    const otherSide = getOtherSide();
+    const destTab = getActiveTab(otherSide);
+    const isLocal = !tab.isRemote && !tab.archivePath;
+
+    const doTransfer = async (mode: 'copy' | 'move') => {
+      const sources = getSelectedPaths(side);
+      if (!destTab || sources.length === 0) return;
+      try {
+        const allowRename = !tab.isRemote && !destTab.isRemote;
+        await copyOrMove(
+          { sourceTab: tab, sourcePaths: sources, destTab, destDir: destTab.currentPath },
+          mode,
+          promptConflicts(mode, allowRename)
+        );
+        await Promise.all([refreshPanel(side), refreshPanel(otherSide)]);
+      } catch (err) {
+        alert(`${mode} failed: ${err}`);
+      }
+    };
+
+    return [
+      { label: file.isDirectory ? 'Open' : 'View', onClick: () => activate(file) },
+      {
+        label: 'Copy path',
+        onClick: () => navigator.clipboard?.writeText(file.path).catch(() => {}),
+      },
+      { label: '', separator: true, onClick: () => {} },
+      { label: 'Copy → other panel', onClick: () => doTransfer('copy'), disabled: !destTab },
+      { label: 'Move → other panel', onClick: () => doTransfer('move'), disabled: !destTab },
+      { label: 'Rename', onClick: () => openDialog('rename', { path: file.path }) },
+      {
+        label: 'Delete',
+        onClick: () => {
+          const sources = getSelectedPaths(side);
+          openDialog('delete-confirm', {
+            paths: sources,
+            message: `Delete ${sources.length} item(s)?`,
+            onConfirm: async () => {
+              const { deleteItems } = await import('../../services/localFs');
+              await deleteItems(sources);
+              await refreshPanel(side);
+            },
+          });
+        },
+      },
+      { label: '', separator: true, onClick: () => {} },
+      {
+        label: 'Set tags…',
+        onClick: () => openDialog('tags', { paths: getSelectedPaths(side) }),
+        disabled: !isLocal,
+      },
+      {
+        label: 'Properties',
+        onClick: () => openDialog('properties', { path: file.path }),
+        disabled: !isLocal,
+      },
+    ];
+  }, [menu, tab, side, getOtherSide, getActiveTab, getSelectedPaths, openDialog, refreshPanel, activate]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -359,6 +440,7 @@ export function FileList({ side }: FileListProps) {
             onDragStart={(e) => handleDragStart(e, file)}
             onClick={(e) => handleItemClick(index, e)}
             onDoubleClick={() => handleItemDoubleClick(index)}
+            onContextMenu={(e) => handleContextMenu(index, e)}
             className={`flex items-center h-6 px-2 cursor-pointer text-xs ${
               isCursor
                 ? 'bg-[var(--color-bg-selected)]'
@@ -417,6 +499,10 @@ export function FileList({ side }: FileListProps) {
         <div className="flex items-center justify-center h-20 text-[var(--color-text-muted)] text-xs">
           Empty directory
         </div>
+      )}
+
+      {menu && (
+        <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
       )}
     </div>
   );

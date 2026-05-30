@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react';
-import { X, ArrowRight, Equal, AlertTriangle, FilePlus } from 'lucide-react';
+import { X, ArrowRight, ArrowLeft, Equal, AlertTriangle, FilePlus, Loader2 } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
 import { usePanelStore } from '../../stores/panelStore';
+import { copyItems } from '../../services/localFs';
 import type { FileEntry } from '../../types';
 
 type DiffStatus = 'same' | 'different' | 'left-only' | 'right-only';
@@ -54,7 +55,12 @@ export function DirCompareDialog() {
   const closeDialog = useUIStore((s) => s.closeDialog);
   const leftTab = usePanelStore((s) => s.left.tabs[s.left.activeTabIndex]);
   const rightTab = usePanelStore((s) => s.right.tabs[s.right.activeTabIndex]);
+  const refreshPanel = usePanelStore((s) => s.refreshPanel);
   const [showSame, setShowSame] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [syncError, setSyncError] = useState('');
+
+  const bothLocal = Boolean(leftTab && rightTab && !leftTab.isRemote && !rightTab.isRemote && !leftTab.archivePath && !rightTab.archivePath);
 
   const diff = useMemo(() => {
     if (leftTab && rightTab) {
@@ -71,6 +77,39 @@ export function DirCompareDialog() {
     leftOnly: diff.filter((d) => d.status === 'left-only').length,
     rightOnly: diff.filter((d) => d.status === 'right-only').length,
   };
+
+  // rsync-style: copy new + changed files from one side to the other.
+  const mirror = async (dir: 'l2r' | 'r2l') => {
+    if (!leftTab || !rightTab || busy) return;
+    const srcOnly: DiffStatus = dir === 'l2r' ? 'left-only' : 'right-only';
+    const getSrc = (e: DiffEntry) => (dir === 'l2r' ? e.leftFile : e.rightFile);
+    const destDir = dir === 'l2r' ? rightTab.currentPath : leftTab.currentPath;
+
+    const sources = diff
+      .filter((e) => {
+        const src = getSrc(e);
+        if (!src) return false;
+        if (e.status === srcOnly) return true;
+        // Different: copy only files (directories can't be meaningfully synced here).
+        return e.status === 'different' && !src.isDirectory;
+      })
+      .map((e) => getSrc(e)!.path);
+
+    if (sources.length === 0) return;
+    setBusy(true);
+    setSyncError('');
+    try {
+      await copyItems(sources, destDir);
+      await Promise.all([refreshPanel('left'), refreshPanel('right')]);
+    } catch (e) {
+      setSyncError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const l2rCount = diff.filter((e) => e.leftFile && (e.status === 'left-only' || (e.status === 'different' && !e.leftFile.isDirectory))).length;
+  const r2lCount = diff.filter((e) => e.rightFile && (e.status === 'right-only' || (e.status === 'different' && !e.rightFile.isDirectory))).length;
 
   const statusIcon = (status: DiffStatus) => {
     switch (status) {
@@ -144,7 +183,36 @@ export function DirCompareDialog() {
           )}
         </div>
 
-        <div className="flex justify-end p-3 border-t border-[var(--color-border)]">
+        <div className="flex items-center justify-between p-3 border-t border-[var(--color-border)] gap-2">
+          <div className="flex items-center gap-2">
+            {bothLocal ? (
+              <>
+                <button
+                  onClick={() => mirror('l2r')}
+                  disabled={busy || l2rCount === 0}
+                  className="flex items-center gap-1 px-3 py-1.5 text-xs rounded bg-[var(--color-accent)] text-[var(--color-bg-primary)] hover:bg-[var(--color-accent-hover)] font-semibold disabled:opacity-40"
+                  title="Copy new and changed files left → right"
+                >
+                  {busy ? <Loader2 size={12} className="animate-spin" /> : <ArrowRight size={12} />}
+                  Mirror → ({l2rCount})
+                </button>
+                <button
+                  onClick={() => mirror('r2l')}
+                  disabled={busy || r2lCount === 0}
+                  className="flex items-center gap-1 px-3 py-1.5 text-xs rounded bg-[var(--color-accent)] text-[var(--color-bg-primary)] hover:bg-[var(--color-accent-hover)] font-semibold disabled:opacity-40"
+                  title="Copy new and changed files right → left"
+                >
+                  {busy ? <Loader2 size={12} className="animate-spin" /> : <ArrowLeft size={12} />}
+                  Mirror ← ({r2lCount})
+                </button>
+              </>
+            ) : (
+              <span className="text-[10px] text-[var(--color-text-muted)]">
+                Mirror sync available for local ↔ local only.
+              </span>
+            )}
+            {syncError && <span className="text-[10px] text-[var(--color-archive)] truncate max-w-[200px]">{syncError}</span>}
+          </div>
           <button onClick={closeDialog} className="px-3 py-1.5 text-xs rounded border border-[var(--color-border)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]">
             Close
           </button>

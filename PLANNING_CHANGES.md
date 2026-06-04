@@ -11,9 +11,6 @@ all. Adesso non c'è — i copy_items Rust scrivono ciecamente. Per upload/downl
 interrompono spesso. Con REST (FTP) o SFTP-resume puoi riprendere da dove si era interrotto. La coda viene serializzata su disco così sopravvive al riavvio.
 Combinato col multi-thread che hai già, è il salto definitivo verso "vero client FTP".
 
-4. Terminale integrato Apri una shell (bash/zsh/pwsh) nel cwd del pannello attivocon un shortcut (es. Ctrl+`). Niente di troppo elaborato: un widget xterm.js
-sotto al pannello o in un drawer. Per chi vive in TC questo manca davvero.
-
 5. Bookmarks / Favorites + cronologia Lista di cartelle frequenti con shortcut
 numerati (Ctrl+1…0) come TC. Alt+← / Alt+→ per la cronologia (in parte già hai
 con navigateBack/Forward nel store, ma non è esposta). Più una palette tipo
@@ -28,11 +25,9 @@ directory (virtual fs). Estrarre, creare archivi. Sopporto via crate Rust zip, t
 l'albero delle directory. Molto utile su filesystem profondi. Toggle con
 shortcut.
 
-8. File preview pane Quando ti muovi col cursore su immagini/text/md, mostra
-preview live in un drawer laterale senza dover premere F3. È quasi gratis (riusi viewer + markdown render esistenti) e cambia l'esperienza.
-
-9. Disk usage analyzer "Du-style": calcola dimensioni ricorsivamente e mostra
-cartelle ordinate per peso (con barre proporzionali). C'è la tradizione ncdu / WizTree / WinDirStat. È un must per "perché ho il disco pieno".
+9. Disk usage analyzer "Du-style" parallelizzato: calcola dimensioni ricorsivamente e mostra 
+cartelle ordinate per peso (con barre proporzionali). C'è la tradizione ncdu / WizTree / WinDirStat. È un must per "perché ho il disco pieno". 
+Deve girare su un altro thread sennò appena entro in una cartella mi si freeza il programma
 
 10. Tag / etichette per file Su filesystem che li supportano (xattr su Linux/
 macOS, ADS su Windows): tag colorati, filtri per tag. Persistenza in .tcmp_tags.json come fallback.
@@ -51,7 +46,7 @@ embedded oppure SDK nativi.
 14. Custom shortcut editor Settings → keyboard, l'utente rimappa qualunque
 shortcut.
 
-15. i18n Tutto ora è inglese mischiato a italiano. Estrai in i18n.json con chiavitradotte; libreria react-i18next o un wrapper minimale.
+15. i18n Tutto ora è inglese mischiato a italiano. Estrai in i18n.json con chiavi tradotte; libreria react-i18next o un wrapper minimale.
 
 16. Plugin API Esponi un'API JS che permetta agli utenti di scrivere script in
 ~/.config/totalcmd-mp/plugins/*.js per: aggiungere colonne, registrare comandi,
